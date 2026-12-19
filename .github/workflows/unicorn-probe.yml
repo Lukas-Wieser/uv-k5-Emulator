@@ -1,7 +1,7 @@
 name: unicorn-probe
 on:
   push:
-    paths: ["tests/unicorn_probe.py", ".github/workflows/unicorn-probe.yml"]
+    paths: ["tests/**", ".github/workflows/unicorn-probe.yml"]
   workflow_dispatch:
 jobs:
   probe:
@@ -18,3 +18,16 @@ jobs:
           python-version: ${{ matrix.py }}
       - run: pip install unicorn==${{ matrix.version }}
       - run: python tests/unicorn_probe.py
+  live-python:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install unicorn pillow
+      - name: CLI screenshot mode
+        run: python -m uvk5sim tests/fw/pager-main.bin --run-ms 500 --shot s.png
+      - name: Live view in plain Python (no PyInstaller)
+        shell: pwsh
+        run: ./tests/smoke_live.ps1 -Cmd python -CmdArgs "-m uvk5sim --no-browser"
