@@ -57,10 +57,14 @@ jobs:
           $exe = if ("${{ matrix.variant }}" -eq "onedir-collect-all") { "dist\sim\sim.exe" } else { "dist\sim.exe" }
           & $exe --diag
           Write-Host "diag exit code: $LASTEXITCODE"
+          $env:UVK5_NO_FAULTHANDLER = "1"
+          & $exe tests\fw\pager-main.bin --run-ms 500 --shot s.png
+          Write-Host "WITHOUT faulthandler exit code: $LASTEXITCODE"
+          Remove-Item Env:UVK5_NO_FAULTHANDLER
           & $exe tests\fw\pager-main.bin --run-ms 500 --shot s.png
           Write-Host "exit code: $LASTEXITCODE"
           Get-Content uv-k5-sim-crash.log -ErrorAction SilentlyContinue
-          if ($LASTEXITCODE -ne 0) { throw "crashed" }
+          if ($LASTEXITCODE -ne 0) { throw "crashed with faulthandler" }
       - name: Show bundled unicorn files
         if: always()
         shell: pwsh
