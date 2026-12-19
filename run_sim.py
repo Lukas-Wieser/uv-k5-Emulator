@@ -31,6 +31,25 @@ def diag_machine(mode):
         print("creating Radio (load_firmware)", flush=True)
         Radio(fw, None)
         print("Radio ok", flush=True)
+    elif mode == "radio-run":
+        from uvk5sim.system import Radio
+        fw = open("tests/fw/pager-main.bin", "rb").read()
+        r = Radio(fw)
+        print("Radio ok, running", flush=True)
+        r.run_ms(10)
+        print("run ok", flush=True)
+        r.run_ms(500)
+        print("run 500 ok", flush=True)
+        r.screenshot("s2.png")
+        print("screenshot ok", flush=True)
+    elif mode == "argparse-radio":
+        import argparse
+        ap = argparse.ArgumentParser()
+        ap.add_argument("firmware", nargs="?")
+        ap.parse_args(["tests/fw/pager-main.bin"])
+        from uvk5sim.system import Radio
+        Radio(open("tests/fw/pager-main.bin", "rb").read())
+        print("argparse-radio ok", flush=True)
     elif mode == "main":
         sys.argv = ["sim", "tests/fw/pager-main.bin", "--run-ms", "100", "--shot", "s.png"]
         from uvk5sim.__main__ import main
