@@ -56,7 +56,7 @@ jobs:
         run: |
           $exe = if ("${{ matrix.variant }}" -eq "onedir-collect-all") { "dist\sim\sim.exe" } else { "dist\sim.exe" }
           & $exe --diag
-          foreach ($m in "import", "steps", "machine") { & $exe --diag $m; Write-Host "diag $m exit code: $LASTEXITCODE" }
+          foreach ($m in "machine", "radio", "radio-lf", "main") { & $exe --diag $m; Write-Host "diag $m exit code: $LASTEXITCODE" }
           Write-Host "diag exit code: $LASTEXITCODE"
           $env:UVK5_NO_FAULTHANDLER = "1"
           & $exe tests\fw\pager-main.bin --run-ms 500 --shot s.png

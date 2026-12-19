@@ -18,6 +18,24 @@ def diag_machine(mode):
         print("creating Machine", flush=True)
         Machine(fw)
         print("Machine ok", flush=True)
+    elif mode == "radio":
+        from uvk5sim.system import Radio
+        fw = open("tests/fw/pager-main.bin", "rb").read()
+        print("creating Radio", flush=True)
+        Radio(fw)
+        print("Radio ok", flush=True)
+    elif mode == "radio-lf":
+        from uvk5sim.firmware import load_firmware
+        from uvk5sim.system import Radio
+        fw = load_firmware(open("tests/fw/pager-main.bin", "rb").read())
+        print("creating Radio (load_firmware)", flush=True)
+        Radio(fw, None)
+        print("Radio ok", flush=True)
+    elif mode == "main":
+        sys.argv = ["sim", "tests/fw/pager-main.bin", "--run-ms", "100", "--shot", "s.png"]
+        from uvk5sim.__main__ import main
+        main()
+        print("main ok", flush=True)
     elif mode == "steps":
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         for name, addr, size in (("flash", 0, 0x10000), ("sram", 0x20000000, 0x4000), ("exc", 0xFFFF0000, 0x1000)):
