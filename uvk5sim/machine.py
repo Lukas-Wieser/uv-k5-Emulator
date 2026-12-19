@@ -109,6 +109,12 @@ class Machine:
         uc.reg_write(UC_ARM_REG_XPSR, fr[7] & ~(1 << 24))
         self.in_irq -= 1
 
+    max_idle = 48_000          # at most 1 ms per idle jump, so scripted input stays timely
+
+    def _at_wfi(self):
+        # Unicorn halts on WFI with PC after the instruction
+        return bytes(self.uc.mem_read(self.pc - 2, 2)) == b"\x30\xbf" if self.pc >= 2 else False
+
     def step(self, n=1000):
         """Run up to n instructions, then service one pending exception."""
         uc = self.uc
@@ -123,6 +129,10 @@ class Machine:
                 return n
             raise
         self.pc = uc.reg_read(UC_ARM_REG_PC)
+        if self._at_wfi():
+            # CPU sleeps: jump straight to the next event instead of burning slices
+            n = max(1, min([p.cycles_to_event() for p in self.periphs
+                            if hasattr(p, "cycles_to_event")] + [self.max_idle]))
         self.cycles += n
         for p in self.periphs:
             if hasattr(p, 'poll'):

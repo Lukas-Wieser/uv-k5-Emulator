@@ -22,7 +22,7 @@ class SysTick(Peripheral):
             return self.load
         if off == 0x8:
             # reading time advances it a little, so busy-wait loops terminate
-            self.m.cycles += 24
+            self.m.cycles += 48
             period = self.load + 1
             return self.load - ((self.now() - self.start) % period)
         if off == 0xC:
@@ -51,3 +51,9 @@ class SysTick(Peripheral):
             self.fired = n
             if self.ctrl & 2:
                 self.m.raise_exc(15)
+
+    def cycles_to_event(self):
+        if not (self.ctrl & 1) or not (self.ctrl & 2):
+            return 1 << 30
+        period = self.load + 1
+        return period - ((self.now() - self.start) % period)
