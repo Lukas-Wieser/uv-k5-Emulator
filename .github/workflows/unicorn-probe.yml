@@ -31,3 +31,35 @@ jobs:
       - name: Live view in plain Python (no PyInstaller)
         shell: pwsh
         run: ./tests/smoke_live.ps1 -Cmd python -CmdArgs "-m uvk5sim --no-browser"
+  pyinstaller-variants:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ["onefile-collect-all", "onedir-collect-all", "onefile-binaries"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install unicorn pillow pyinstaller
+      - name: Build
+        shell: pwsh
+        run: |
+          switch ("${{ matrix.variant }}") {
+            "onefile-collect-all"  { pyinstaller --onefile --name sim --collect-all unicorn run_sim.py }
+            "onedir-collect-all"   { pyinstaller --onedir  --name sim --collect-all unicorn run_sim.py }
+            "onefile-binaries"     { pyinstaller --onefile --name sim --collect-binaries unicorn --collect-submodules unicorn run_sim.py }
+          }
+      - name: Run CLI mode
+        shell: pwsh
+        run: |
+          $exe = if ("${{ matrix.variant }}" -eq "onedir-collect-all") { "dist\sim\sim.exe" } else { "dist\sim.exe" }
+          & $exe tests\fw\pager-main.bin --run-ms 500 --shot s.png
+          Write-Host "exit code: $LASTEXITCODE"
+          Get-Content uv-k5-sim-crash.log -ErrorAction SilentlyContinue
+          if ($LASTEXITCODE -ne 0) { throw "crashed" }
+      - name: Show bundled unicorn files
+        if: always()
+        shell: pwsh
+        run: Get-ChildItem -Recurse dist | Where-Object { $_.Name -like "*unicorn*" } | Select-Object -First 20 FullName
