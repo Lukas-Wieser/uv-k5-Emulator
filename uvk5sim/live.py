@@ -306,7 +306,7 @@ def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=Fa
         live.cmds.put((live.boot, threading.Event(), {}))   # first boot happens on the emulator thread
     # Unicorn needs a deep native stack; the default thread stack is too small on Windows.
     old = threading.stack_size()
-    threading.stack_size(256 * 1024 * 1024)
+    threading.stack_size(64 * 1024 * 1024)
     try:
         threading.Thread(target=live.loop, args=(speed,), daemon=True).start()
     finally:
