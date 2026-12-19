@@ -27,7 +27,12 @@ class GpioBank(Peripheral):
         return f() if f else (self.pullup >> pin & 1)
 
     def levels(self):
-        return sum(self.level(p) << p for p in range(16))
+        d = self.dir
+        v = (self.data & d) | (self.pullup & ~d & 0xFFFF)
+        for pin, f in self.ext.items():
+            if not d >> pin & 1:
+                v = (v & ~(1 << pin)) | (f() & 1) << pin
+        return v
 
     def read(self, off, size):
         if off == 0:
