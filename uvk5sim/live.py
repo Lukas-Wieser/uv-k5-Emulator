@@ -16,6 +16,14 @@ button:active,button.on{background:#c60}
 fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 #info{font:12px monospace;color:#999;margin-top:8px}
 </style>
+<div id=bar style="margin-bottom:12px">
+<button id=fwbtn style="width:150px">Firmware laden …</button>
+<button id=eebtn style="width:130px">EEPROM laden …</button>
+<a id=eesave href="/eeprom.bin" download="eeprom.bin"><button style="width:130px">EEPROM speichern</button></a>
+<button id=rst style="width:100px">Neustart</button>
+<span id=fwname style="margin-left:12px;color:#9c9">keine Firmware</span>
+<input type=file id=fwfile hidden accept=".bin"><input type=file id=eefile hidden accept=".bin,.eeprom,.dat">
+</div>
 <div id=wrap>
 <div><canvas id=lcd width=128 height=64></canvas><div id=info></div></div>
 <div>
@@ -88,46 +96,82 @@ ast.onclick=async()=>{if(audioOn){await stopAudio();return;}
 wplay.onclick=async()=>{if(audioOn)await stopAudio();const f=wav.files[0];if(!f)return;
  actx=new AudioContext();const b=await actx.decodeAudioData(await f.arrayBuffer());
  srcNode=actx.createBufferSource();srcNode.buffer=b;startGraph(srcNode,true);srcNode.start();srcNode.onended=()=>setTimeout(stopAudio,500);};
+async function upload(path,file,label){const r=await fetch(path,{method:'POST',body:await file.arrayBuffer()});
+ const j=await r.json();if(!j.ok)alert(j.error||'Fehler');else if(label)fwname.textContent=label;}
+fwbtn.onclick=()=>fwfile.click();eebtn.onclick=()=>eefile.click();
+fwfile.onchange=()=>{const f=fwfile.files[0];if(f)upload('/firmware?name='+encodeURIComponent(f.name),f,f.name);fwfile.value='';};
+eefile.onchange=()=>{const f=eefile.files[0];if(f)upload('/eeprom',f);eefile.value='';};
+rst.onclick=()=>send('/reset');
 const ctx=lcd.getContext('2d');const img=ctx.createImageData(128,64);
 async function tick(){try{const s=await (await fetch('/state')).json();
  const on=s.on,px=s.px,d=img.data;
  for(let i=0;i<8192;i++){const v=on&&px[i]=='1';d[i*4]=v?10:155;d[i*4+1]=v?20:190;d[i*4+2]=v?40:70;d[i*4+3]=255;}
- ctx.putImageData(img,0,0);info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2);}catch(e){}
+ ctx.putImageData(img,0,0);fwname.textContent=s.fw||'keine Firmware';info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2);}catch(e){}
  setTimeout(tick,66);}
 tick();
 </script>"""
 
 
 class Live:
-    def __init__(self, radio, speed=1.0):
+    def __init__(self, radio=None, speed=1.0, fw_name=""):
         self.r = radio
+        self.fw = None            # raw image currently running
+        self.fw_name = fw_name
+        self.eeprom = None        # bytes: image to boot with (updated when downloading/resetting)
         self.lock = threading.Lock()
         self.speed = speed
         self.measured = 0.0
         self.running = True
+        self.pending_zvei = None
 
-    def loop(self):
-        t0, c0 = time.monotonic(), self.r.m.cycles
-        last = t0
+    # -- firmware / eeprom management (call with lock held) ------------
+    def boot(self, fw=None, eeprom=None, name=None):
+        from .system import Radio
+        if fw is not None:
+            self.fw = fw
+        if name is not None:
+            self.fw_name = name
+        if eeprom is not None:
+            self.eeprom = eeprom
+        elif self.r is not None:
+            self.eeprom = bytes(self.r.eeprom.mem)
+        self.r = Radio(self.fw, self.eeprom)
+
+    def loop(self, speed):
+        t0, c0, last = time.monotonic(), 0, time.monotonic()
+        r0 = None
         while self.running:
             with self.lock:
-                self.r.run_ms(10)
+                r = self.r
+                if r is not r0:
+                    r0, t0, c0 = r, time.monotonic(), (r.m.cycles if r else 0)
+                if r is None:
+                    pass
+                elif self.pending_zvei:
+                    z, self.pending_zvei = self.pending_zvei, None
+                    r.send_zvei(z[0], dbm=z[1], tail_ms=100)
+                else:
+                    r.run_ms(10)
+                cyc = r.m.cycles if r else 0
             now = time.monotonic()
-            virt = (self.r.m.cycles - c0) / 48e6
-            wall = now - t0
-            target = virt / self.speed
-            if target > wall:
-                time.sleep(target - wall)
+            virt = (cyc - c0) / 48e6 if r else 0
+            if r is None:
+                time.sleep(0.05)
+                continue
+            if virt / speed > now - t0:
+                time.sleep(virt / speed - (now - t0))
             if now - last > 1:
-                self.measured = virt / max(wall, 1e-9)
-                last = now
-                t0, c0 = now, self.r.m.cycles   # re-anchor so a slow boot is not "caught up"
+                self.measured = virt / max(now - t0, 1e-9)
+                t0, c0, last = now, cyc, now
 
     def state(self):
         with self.lock:
-            rows = self.r.lcd.pixels()
-            return {"on": self.r.lcd.on, "px": "".join("".join(map(str, row)) for row in rows),
-                    "cycles": self.r.m.cycles, "speed": self.measured}
+            r = self.r
+            if r is None:
+                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": ""}
+            rows = r.lcd.pixels()
+            return {"on": r.lcd.on, "px": "".join("".join(map(str, row)) for row in rows),
+                    "cycles": r.m.cycles, "speed": self.measured, "fw": self.fw_name}
 
     def handler(self):
         live = self
@@ -136,62 +180,77 @@ class Live:
             def log_message(self, *a):
                 pass
 
-            def _send(self, body, ctype="application/json"):
+            def _send(self, body, ctype="application/json", extra=None):
                 b = body if isinstance(body, bytes) else body.encode()
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(b)))
+                for k, v in (extra or {}).items():
+                    self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(b)
 
             def do_GET(self):
                 if self.path.startswith("/state"):
                     self._send(json.dumps(live.state()))
+                elif self.path.startswith("/eeprom.bin"):
+                    with live.lock:
+                        data = bytes(live.r.eeprom.mem) if live.r else (live.eeprom or b"\xff" * 0x2000)
+                    self._send(data, "application/octet-stream")
                 else:
                     self._send(PAGE, "text/html; charset=utf-8")
 
             def do_POST(self):
                 u = urlparse(self.path)
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                out = {"ok": True}
                 with live.lock:
                     r = live.r
-                    if u.path == "/key":
-                        (r.keypad.press if q["down"] == "1" else r.keypad.release)(q["name"])
-                    elif u.path == "/rssi":
-                        r.bk4819.rssi_override = None if q["v"] == "off" else int(q["v"])
-                    elif u.path == "/tone":
-                        r.bk4819.emit_5tone(int(q["i"]))
-                    elif u.path == "/zvei":
-                        live.pending_zvei = (q["code"], int(q.get("dbm", -60)))
-                self._send("{}")
+                    try:
+                        if u.path == "/firmware":
+                            from .firmware import load_firmware
+                            live.boot(fw=load_firmware(body), name=q.get("name", "Firmware"))
+                        elif u.path == "/eeprom":
+                            if len(body) != 0x2000:
+                                raise ValueError(f"EEPROM-Image muss 8192 Bytes haben (erhalten: {len(body)})")
+                            live.eeprom = bytes(body)
+                            if live.fw:
+                                live.boot(eeprom=live.eeprom)
+                        elif u.path == "/reset":
+                            if live.fw:
+                                live.boot()
+                        elif r is None:
+                            pass
+                        elif u.path == "/key":
+                            (r.keypad.press if q["down"] == "1" else r.keypad.release)(q["name"])
+                        elif u.path == "/rssi":
+                            r.bk4819.rssi_override = None if q["v"] == "off" else int(q["v"])
+                        elif u.path == "/tone":
+                            r.bk4819.emit_5tone(int(q["i"]))
+                        elif u.path == "/zvei":
+                            live.pending_zvei = (q["code"], int(q.get("dbm", -60)))
+                    except Exception as e:      # bad file etc.: report to the page
+                        out = {"ok": False, "error": str(e)}
+                self._send(json.dumps(out))
         return H
 
 
-def serve(radio, port=8080, speed=1.0):
-    live = Live(radio, speed)
-    live.pending_zvei = None
-
-    def loop():
-        t0, c0, last = time.monotonic(), radio.m.cycles, time.monotonic()
-        while live.running:
-            z = live.pending_zvei
-            with live.lock:
-                if z:
-                    live.pending_zvei = None
-                    radio.send_zvei(z[0], dbm=z[1], tail_ms=100)
-                else:
-                    radio.run_ms(10)
-            now = time.monotonic()
-            virt = (radio.m.cycles - c0) / 48e6
-            if virt / speed > now - t0:
-                time.sleep(virt / speed - (now - t0))
-            if now - last > 1:
-                live.measured = virt / max(now - t0, 1e-9)
-                t0, c0, last = now, radio.m.cycles, now
-
-    threading.Thread(target=loop, daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", port), live.handler())
-    print(f"live view: http://localhost:{port}  (Strg+C beendet)")
+def serve(radio, port=8080, speed=1.0, fw=None, fw_name="", open_browser=False, eeprom=None):
+    live = Live(radio, speed, fw_name)
+    live.fw = fw
+    live.eeprom = eeprom
+    threading.Thread(target=live.loop, args=(speed,), daemon=True).start()
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", port), live.handler())
+    except OSError as e:
+        print(f"Port {port} nicht verfügbar: {e}")
+        return
+    url = f"http://localhost:{port}"
+    print(f"live view: {url}  (Strg+C beendet)")
+    if open_browser:
+        import webbrowser
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
