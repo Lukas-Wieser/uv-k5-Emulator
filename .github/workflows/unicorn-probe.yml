@@ -31,42 +31,44 @@ jobs:
       - name: Live view in plain Python (no PyInstaller)
         shell: pwsh
         run: ./tests/smoke_live.ps1 -Cmd python -CmdArgs "-m uvk5sim --no-browser"
-  pyinstaller-variants:
+  vcruntime-test:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: ["onefile-collect-all", "onedir-collect-all", "onefile-binaries"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install unicorn pillow pyinstaller
-      - name: Build
+      - run: pyinstaller --onedir --name sim --collect-all unicorn run_sim.py
+      - name: DLL versions
         shell: pwsh
         run: |
-          switch ("${{ matrix.variant }}") {
-            "onefile-collect-all"  { pyinstaller --onefile --name sim --collect-all unicorn run_sim.py }
-            "onedir-collect-all"   { pyinstaller --onedir  --name sim --collect-all unicorn run_sim.py }
-            "onefile-binaries"     { pyinstaller --onefile --name sim --collect-binaries unicorn --collect-submodules unicorn run_sim.py }
+          Write-Host "== bundled"
+          Get-ChildItem dist\sim\_internal\*.dll | Where-Object { $_.Name -match "vcruntime|msvcp|ucrtbase|concrt|vccorlib" } | ForEach-Object { "{0} {1}" -f $_.Name, $_.VersionInfo.FileVersion }
+          Write-Host "== System32"
+          Get-ChildItem C:\Windows\System32\* -Include vcruntime140*.dll,msvcp140*.dll | ForEach-Object { "{0} {1}" -f $_.Name, $_.VersionInfo.FileVersion }
+          Write-Host "== unicorn.dll imports"
+          python -c "import pefile,sys;pe=pefile.PE(r'dist/sim/_internal/unicorn/lib/unicorn.dll');print(sorted({e.dll.decode() for e in pe.DIRECTORY_ENTRY_IMPORT}))" 
+      - name: Run as built (expect crash)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          & dist\sim\sim.exe --diag radio-run
+          Write-Host "as built exit: $LASTEXITCODE"
+      - name: Replace VC runtime with System32 copies, run again
+        shell: pwsh
+        run: |
+          foreach ($n in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll") {
+            $src = "C:\Windows\System32\$n"
+            if (Test-Path $src) { Copy-Item $src dist\sim\_internal\$n -Force; Write-Host "copied $n" }
           }
-      - name: Run CLI mode
-        shell: pwsh
-        run: |
-          $exe = if ("${{ matrix.variant }}" -eq "onedir-collect-all") { "dist\sim\sim.exe" } else { "dist\sim.exe" }
-          & $exe --diag
-          foreach ($m in "radio-run", "argparse-radio", "main") { & $exe --diag $m; Write-Host "diag $m exit code: $LASTEXITCODE" }
-          Write-Host "diag exit code: $LASTEXITCODE"
-          $env:UVK5_NO_FAULTHANDLER = "1"
-          & $exe tests\fw\pager-main.bin --run-ms 500 --shot s.png
-          Write-Host "WITHOUT faulthandler exit code: $LASTEXITCODE"
-          Remove-Item Env:UVK5_NO_FAULTHANDLER
-          & $exe tests\fw\pager-main.bin --run-ms 500 --shot s.png
-          Write-Host "exit code: $LASTEXITCODE"
-          Get-Content uv-k5-sim-crash.log -ErrorAction SilentlyContinue
-          if ($LASTEXITCODE -ne 0) { throw "crashed with faulthandler" }
-      - name: Show bundled unicorn files
+          & dist\sim\sim.exe --diag radio-run
+          Write-Host "replaced exit: $LASTEXITCODE"
+          if ($LASTEXITCODE -ne 0) { throw "still crashing" }
+      - name: Remove bundled VC runtime (use system), run again
         if: always()
         shell: pwsh
-        run: Get-ChildItem -Recurse dist | Where-Object { $_.Name -like "*unicorn*" } | Select-Object -First 20 FullName
+        run: |
+          Remove-Item dist\sim\_internal\vcruntime140*.dll, dist\sim\_internal\msvcp140*.dll -ErrorAction SilentlyContinue
+          & dist\sim\sim.exe --diag radio-run
+          Write-Host "removed exit: $LASTEXITCODE"
