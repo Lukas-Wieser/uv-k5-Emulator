@@ -10,8 +10,9 @@ PAGE = r"""<!doctype html><meta charset=utf-8><title>UV-K5 Emulator</title>
 body{font:14px system-ui;background:#222;color:#ddd;margin:16px}
 #wrap{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
 canvas{border:8px solid #111;border-radius:6px;image-rendering:pixelated;background:#9bbe46;width:512px;height:256px}
-.pad{display:grid;grid-template-columns:repeat(3,64px);gap:6px}
+.pad{display:grid;grid-template-columns:repeat(6,64px);grid-template-rows:repeat(4,40px);gap:6px}
 button{height:40px;border:0;border-radius:6px;background:#444;color:#eee;font-size:15px;cursor:pointer}
+.pad button{height:auto}
 button:active,button.on{background:#c60}
 fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 #info{font:12px monospace;color:#999;margin-top:8px}
@@ -41,10 +42,13 @@ Pegel <meter id=lvl min=-80 max=0 value=-80 style="width:180px"></meter> <span i
 Erkannt: <b id=det style="font-size:18px">-</b>
 </fieldset></div></div>
 <script>
-const keys=[["MENU","MENU"],["UP","▲"],["EXIT","EXIT"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"],["8","8"],["9","9"],["STAR","*"],["0","0"],["F","#"],["SIDE1","S1"],["DOWN","▼"],["PTT","PTT"]];
+const keys=[["PTT","PTT",1,1,1,2],["SIDE1","S1",1,3,1,1],["SIDE2","S2",1,4,1,1],
+["1","1",2,1],["2","2",3,1],["3","3",4,1],["4","4",2,2],["5","5",3,2],["6","6",4,2],["7","7",2,3],["8","8",3,3],["9","9",4,3],
+["STAR","*",5,1],["0","0",5,2],["F","#",5,3],
+["MENU","MENU",6,1],["UP","▲",6,2],["DOWN","▼",6,3],["EXIT","EXIT",6,4]];
 const pad=document.getElementById('pad');
 function send(path){fetch(path,{method:'POST'});}
-for(const [k,l] of keys){const b=document.createElement('button');b.textContent=l;b.id='k'+k;
+for(const [k,l,c,r,cs,rs] of keys){const b=document.createElement('button');b.textContent=l;b.id='k'+k;b.style.gridColumn=c+(cs?' / span '+cs:'');b.style.gridRow=r+(rs?' / span '+rs:'');
  const dn=()=>send('/key?name='+k+'&down=1'),up=()=>send('/key?name='+k+'&down=0');
  b.onmousedown=dn;b.onmouseup=up;b.onmouseleave=e=>{if(e.buttons)up()};b.ontouchstart=e=>{e.preventDefault();dn()};b.ontouchend=up;pad.append(b);}
 const map={Enter:"MENU",ArrowUp:"UP",ArrowDown:"DOWN",Escape:"EXIT","*":"STAR","#":"F"," ":"PTT"};
