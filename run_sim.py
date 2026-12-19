@@ -2,6 +2,30 @@
 import sys
 
 
+def diag_machine(mode):
+    """Bisect helper: step through what Machine.__init__ does."""
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS
+    print("mode", mode, flush=True)
+    if mode == "import":
+        import uvk5sim.machine  # noqa: F401
+        print("imported uvk5sim.machine", flush=True)
+        uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+        uc.mem_map(0, 0x10000)
+        print("mem_map ok after import", flush=True)
+    elif mode == "machine":
+        from uvk5sim.machine import Machine
+        fw = open("tests/fw/pager-main.bin", "rb").read()
+        print("creating Machine", flush=True)
+        Machine(fw)
+        print("Machine ok", flush=True)
+    elif mode == "steps":
+        uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+        for name, addr, size in (("flash", 0, 0x10000), ("sram", 0x20000000, 0x4000), ("exc", 0xFFFF0000, 0x1000)):
+            print("map", name, flush=True)
+            uc.mem_map(addr, size)
+        print("steps ok", flush=True)
+
+
 def diag():
     import ctypes
     import unicorn
@@ -29,7 +53,9 @@ def diag():
 
 
 if __name__ == "__main__":
-    if "--diag" in sys.argv:
+    if "--diag" in sys.argv and len(sys.argv) > sys.argv.index("--diag") + 1:
+        diag_machine(sys.argv[sys.argv.index("--diag") + 1])
+    elif "--diag" in sys.argv:
         diag()
     else:
         from uvk5sim.__main__ import main
