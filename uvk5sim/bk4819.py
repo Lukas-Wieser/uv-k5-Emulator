@@ -16,8 +16,39 @@ class Bk4819:
         self.rval = 0
         self.slave_bit = 1
         self.log = None
+        # simulated radio environment
+        self.noise_dbm = -120
+        self.signals = {}         # frequency in 10 Hz units -> dBm; missing = noise floor
+        self.rssi_override = None # dBm, wins over `signals` when set
+        self.flags = 0            # REG_02 interrupt flags
+        self.tone_code = 0        # REG_0B[11:8]
+        self.read_hooks[0x67] = self._rssi_reg
+        self.read_hooks[0x02] = lambda: self.flags
+        self.read_hooks[0x0C] = lambda: 1 if self.flags else 0
+        self.read_hooks[0x0B] = lambda: self.tone_code << 8
+        self.write_hooks[0x02] = lambda v: setattr(self, "flags", 0)
         gpioc.ext[SDA] = lambda: self.slave_bit
         gpioc.listeners.append(self._changed)
+
+    FLAG_5TONE = 1 << 11
+    FLAG_SQUELCH_FOUND = 1 << 3
+
+    @property
+    def frequency(self):
+        return (self.regs.get(0x39, 0) << 16 | self.regs.get(0x38, 0))
+
+    def rssi_dbm(self):
+        if self.rssi_override is not None:
+            return self.rssi_override
+        return self.signals.get(self.frequency, self.noise_dbm)
+
+    def _rssi_reg(self):
+        return max(0, min(0x1FF, int((self.rssi_dbm() + 160) * 2)))
+
+    def emit_5tone(self, index):
+        """Report a decoded SelCall symbol (BK4819 index 0..10, see zvei.c)."""
+        self.tone_code = index
+        self.flags |= self.FLAG_5TONE
 
     def reg(self, r):
         if r in self.read_hooks:

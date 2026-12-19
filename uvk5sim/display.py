@@ -71,13 +71,13 @@ class St7565:
             rows.append([self.ram[page][x + self.COL_OFFSET] >> bit & 1 for x in range(self.W)])
         return rows
 
-    def save_png(self, path, scale=4, fg=(10, 20, 40), bg=(155, 190, 70)):
+    def save_png(self, path, scale=4, fg=(10, 20, 40), bg=(155, 190, 70), border=1):
         from PIL import Image
-        img = Image.new("RGB", (self.W, self.H), bg)
+        img = Image.new("RGB", (self.W + 2 * border, self.H + 2 * border), bg)
         if self.on:
             px = img.load()
             for y, row in enumerate(self.pixels()):
                 for x, v in enumerate(row):
                     if v:
-                        px[x, y] = fg
-        img.resize((self.W * scale, self.H * scale), Image.NEAREST).save(path)
+                        px[x + border, y + border] = fg
+        img.resize((img.width * scale, img.height * scale), Image.NEAREST).save(path)
