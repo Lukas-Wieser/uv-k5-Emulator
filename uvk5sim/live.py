@@ -9,26 +9,36 @@ PAGE = r"""<!doctype html><meta charset=utf-8><title>UV-K5 Emulator</title>
 <style>
 body{font:14px system-ui;background:#222;color:#ddd;margin:16px}
 #wrap{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+#side{width:420px}
+#bar a{text-decoration:none}
+fieldset{box-sizing:border-box;width:100%}
+.pad{justify-content:center}
+canvas{display:block}
 canvas{border:8px solid #111;border-radius:6px;image-rendering:pixelated;background:#9bbe46;width:512px;height:256px}
 .pad{display:grid;grid-template-columns:repeat(5,64px);grid-template-rows:repeat(4,40px);gap:6px}
+#bar{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:nowrap}
+#bar button{height:40px;padding:0 16px;white-space:nowrap}
+#bar a{display:flex}
+#fwname{margin-left:8px;color:#9c9}
+#fwname.err{color:#f66;white-space:pre-wrap;max-width:560px;font:12px monospace}
 button{height:40px;border:0;border-radius:6px;background:#444;color:#eee;font-size:15px;cursor:pointer}
 .pad button{height:auto}
 button:active,button.on{background:#c60}
 fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 #info{font:12px monospace;color:#999;margin-top:8px}
 </style>
-<div id=bar style="margin-bottom:12px">
-<button id=fwbtn style="width:150px">Firmware laden …</button>
-<button id=eebtn style="width:130px">EEPROM laden …</button>
-<a id=eesave href="/eeprom.bin" download="eeprom.bin"><button style="width:130px">EEPROM speichern</button></a>
-<button id=rst style="width:100px">Neustart</button>
-<span id=fwname style="margin-left:12px;color:#9c9">keine Firmware</span>
+<div id=bar>
+<button id=fwbtn>Firmware laden …</button>
+<button id=eebtn>EEPROM laden …</button>
+<a id=eesave href="/eeprom.bin" download="eeprom.bin"><button>EEPROM speichern</button></a>
+<button id=rst>Neustart</button>
+<span id=fwname>keine Firmware</span>
 <input type=file id=fwfile hidden accept=".bin"><input type=file id=eefile hidden accept=".bin,.eeprom,.dat">
 </div>
 <div id=wrap>
 <div><canvas id=lcd width=128 height=64></canvas><div id=info></div></div>
-<div>
-<fieldset><legend>Tasten (PC: Ziffern, Enter=MENU, Pfeile, Esc=EXIT, * #, Leertaste=PTT)</legend>
+<div id=side>
+<fieldset><legend>Tasten (auch PC-Tastatur: Enter=MENU, Esc=EXIT, Leertaste=PTT)</legend>
 <div class=pad id=pad></div></fieldset>
 <fieldset><legend>Empfang</legend>
 RSSI <input id=rssi type=range min=-130 max=-40 value=-120 style="width:200px"> <span id=rv>Rauschen</span><br><br>
@@ -110,7 +120,7 @@ const ctx=lcd.getContext('2d');const img=ctx.createImageData(128,64);
 async function tick(){try{const s=await (await fetch('/state')).json();
  const on=s.on,px=s.px,d=img.data;
  for(let i=0;i<8192;i++){const v=on&&px[i]=='1';d[i*4]=v?10:155;d[i*4+1]=v?20:190;d[i*4+2]=v?40:70;d[i*4+3]=255;}
- ctx.putImageData(img,0,0);fwname.textContent=s.fw||'keine Firmware';info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2);}catch(e){}
+ ctx.putImageData(img,0,0);if(s.error){fwname.className='err';fwname.textContent='Emulator-Fehler:\n'+s.error;}else{fwname.className='';fwname.textContent=s.fw||'keine Firmware';}info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2);}catch(e){}
  setTimeout(tick,66);}
 tick();
 </script>"""
@@ -127,6 +137,7 @@ class Live:
         self.measured = 0.0
         self.running = True
         self.pending_zvei = None
+        self.error = ""
 
     # -- firmware / eeprom management (call with lock held) ------------
     def boot(self, fw=None, eeprom=None, name=None):
@@ -140,8 +151,26 @@ class Live:
         elif self.r is not None:
             self.eeprom = bytes(self.r.eeprom.mem)
         self.r = Radio(self.fw, self.eeprom)
+        self.error = ""
 
     def loop(self, speed):
+        while self.running:
+            try:
+                self._loop(speed)
+            except Exception:
+                import traceback
+                self.error = traceback.format_exc()
+                print(self.error)
+                try:
+                    with open("uv-k5-sim-error.log", "a") as f:
+                        f.write(self.error + "\n")
+                except OSError:
+                    pass
+                # keep serving; a new firmware / reset clears the error
+                while self.running and self.error:
+                    time.sleep(0.2)
+
+    def _loop(self, speed):
         t0, c0, last = time.monotonic(), 0, time.monotonic()
         r0 = None
         while self.running:
@@ -172,10 +201,11 @@ class Live:
         with self.lock:
             r = self.r
             if r is None:
-                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": ""}
+                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": "", "error": self.error}
             rows = r.lcd.pixels()
             return {"on": r.lcd.on, "px": "".join("".join(map(str, row)) for row in rows),
-                    "cycles": r.m.cycles, "speed": self.measured, "fw": self.fw_name}
+                    "cycles": r.m.cycles, "speed": self.measured, "fw": self.fw_name,
+                    "error": self.error}
 
     def handler(self):
         live = self
