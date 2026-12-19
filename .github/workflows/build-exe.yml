@@ -17,22 +17,36 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install unicorn pillow pyinstaller
-      - run: pyinstaller --onefile --name uv-k5-sim --collect-all unicorn run_sim.py
-      - name: Smoke test (starts, serves page, exits)
+      - name: Assemble portable app (embeddable Python + launcher)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath dist\uv-k5-sim.exe -ArgumentList "--no-browser" -PassThru
-          Start-Sleep -Seconds 8
-          $r = Invoke-WebRequest -UseBasicParsing http://localhost:8080/
-          if ($r.Content -notmatch "UV-K5") { throw "page missing" }
-          Stop-Process -Id $p.Id
+          $app = "dist\uv-k5-sim"
+          New-Item -ItemType Directory -Force $app\python | Out-Null
+          Invoke-WebRequest https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip -OutFile embed.zip
+          Expand-Archive embed.zip $app\python
+          pip install --target "$app\python\Lib\site-packages" unicorn pillow
+          Copy-Item -Recurse uvk5sim "$app\python\Lib\site-packages\uvk5sim"
+          Get-ChildItem "$app\python\Lib\site-packages" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+          Set-Content "$app\python\python312._pth" "python312.zip`n.`nLib\site-packages`nimport site"
+          pip install pyinstaller
+          pyinstaller --onefile --name uv-k5-sim launcher.py
+          Copy-Item dist\uv-k5-sim.exe "$app\uv-k5-sim.exe"
+          Copy-Item README.md "$app\README.md"
+          Compress-Archive -Path $app\* -DestinationPath uv-k5-sim-windows.zip
+      - name: Smoke test (start, load firmware, run, check state)
+        shell: pwsh
+        run: |
+          ./tests/smoke_live.ps1 -Cmd "dist\uv-k5-sim\uv-k5-sim.exe" -CmdArgs "--no-browser"
+      - name: Stop leftover processes
+        if: always()
+        shell: pwsh
+        run: Get-Process python, uv-k5-sim -ErrorAction SilentlyContinue | Stop-Process -Force
       - uses: actions/upload-artifact@v4
         with:
           name: uv-k5-sim-windows
-          path: dist/uv-k5-sim.exe
+          path: uv-k5-sim-windows.zip
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/uv-k5-sim.exe
+          files: uv-k5-sim-windows.zip

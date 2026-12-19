@@ -21,5 +21,7 @@ Display live, Tasten per Maus/PC-Tastatur, RSSI-Regler, 5-Ton-Knopf. Audio-Einga
 ## Skripte
 `python -m uvk5sim fw.bin --script s.txt --outdir shots/` mit `wait`, `key`, `keys`, `down/up`, `rssi`, `zvei`, `shot` (siehe `uvk5sim/script.py`). EEPROM-Images: `uvk5sim/eeprom_image.py`.
 
-## Windows-exe
-GitHub Actions baut `uv-k5-sim.exe` (Artefakt des Workflows `build-exe`, bei Tags `v*` als Release-Datei). Doppelklick startet die Live-Ansicht im Browser; **Firmware laden** nimmt das Roh-Image und das gepackte, flashbare `.bin` aus `build.py`. EEPROM laden/speichern und Neustart sind ebenfalls in der Oberfläche.
+## Windows-Paket
+GitHub Actions baut `uv-k5-sim-windows.zip` (Artefakt des Workflows `build-exe`, bei Tags `v*` als Release-Datei). Entpacken, `uv-k5-sim.exe` starten: Die Live-Ansicht öffnet sich im Browser; **Firmware laden** nimmt das Roh-Image und das gepackte, flashbare `.bin` aus `build.py`. EEPROM laden/speichern und Neustart sind ebenfalls in der Oberfläche.
+
+Die exe ist nur ein kleiner Starter für das mitgelieferte, portable Python (`python/`). Unicorn stürzt in einem mit PyInstaller eingefrorenen Prozess unter Windows ab (in CI reproduziert), deshalb läuft der Emulator selbst auf normalem Python. Fehler landen in `uv-k5-sim-error.log` bzw. `uv-k5-sim-crash.log` neben der exe.
