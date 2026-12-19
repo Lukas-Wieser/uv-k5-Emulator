@@ -3,6 +3,11 @@ import os
 
 
 def main():
+    import faulthandler
+    try:
+        faulthandler.enable(open("uv-k5-sim-crash.log", "a"), all_threads=True)
+    except OSError:
+        faulthandler.enable()
     ap = argparse.ArgumentParser(prog="uvk5sim", description="UV-K5 (DP32G030) emulator")
     ap.add_argument("firmware", nargs="?", help="firmware (.bin, raw or packed); without it the live view starts empty")
     ap.add_argument("--eeprom", help="EEPROM image to preload (8 KB)")

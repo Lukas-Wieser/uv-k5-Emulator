@@ -19,14 +19,26 @@ jobs:
           python-version: "3.12"
       - run: pip install unicorn pillow pyinstaller
       - run: pyinstaller --onefile --name uv-k5-sim --collect-all unicorn run_sim.py
-      - name: Smoke test (starts, serves page, exits)
+      - name: Smoke test (start, load firmware, run, check state)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath dist\uv-k5-sim.exe -ArgumentList "--no-browser" -PassThru
+          $p = Start-Process -FilePath dist\uv-k5-sim.exe -ArgumentList "--no-browser" -PassThru -RedirectStandardOutput out.log -RedirectStandardError err.log
           Start-Sleep -Seconds 8
           $r = Invoke-WebRequest -UseBasicParsing http://localhost:8080/
           if ($r.Content -notmatch "UV-K5") { throw "page missing" }
-          Stop-Process -Id $p.Id
+          $fw = [IO.File]::ReadAllBytes("tests\fw\pager-main.bin")
+          $u = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/firmware?name=test.bin" -Body $fw -ContentType "application/octet-stream"
+          Write-Host "upload: $($u | ConvertTo-Json -Compress)"
+          Start-Sleep -Seconds 15
+          Write-Host "process alive: $(-not $p.HasExited)"
+          $s = $null
+          try { $s = Invoke-RestMethod http://localhost:8080/state } catch { Write-Host "state failed: $_" }
+          if ($s) { Write-Host "cycles=$($s.cycles) speed=$($s.speed) on=$($s.on) error=$($s.error)" }
+          Write-Host "--- stdout"; Get-Content out.log -ErrorAction SilentlyContinue
+          Write-Host "--- stderr"; Get-Content err.log -ErrorAction SilentlyContinue
+          Write-Host "--- crash log"; Get-Content uv-k5-sim-crash.log -ErrorAction SilentlyContinue
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id }
+          if (-not $s -or $s.cycles -le 0 -or $s.error) { throw "emulator did not run" }
       - uses: actions/upload-artifact@v4
         with:
           name: uv-k5-sim-windows
