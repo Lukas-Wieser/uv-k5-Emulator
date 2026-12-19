@@ -6,6 +6,7 @@ from .i2c import I2CBus, Eeprom24, Bk1080Stub
 from .display import Spi, St7565
 from .bk4819 import Bk4819
 from .adc import SarAdc
+from .keypad import Keypad
 
 
 class Radio:
@@ -25,6 +26,7 @@ class Radio:
         self.lcd = St7565(self.gpiob)
         m.add(Spi(0x400B8000, self.lcd.spi_byte))
         self.bk4819 = Bk4819(self.gpioc)
+        self.keypad = Keypad(self.gpioa, self.gpioc)
         self.adc = SarAdc()
         m.add(self.adc)
 
@@ -38,3 +40,9 @@ class Radio:
 
     def screenshot(self, path, **kw):
         self.lcd.save_png(path, **kw)
+
+    def tap(self, key, hold_ms=100, gap_ms=150):
+        self.keypad.press(key)
+        self.run_ms(hold_ms)
+        self.keypad.release(key)
+        self.run_ms(gap_ms)

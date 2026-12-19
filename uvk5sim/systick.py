@@ -22,7 +22,7 @@ class SysTick(Peripheral):
             return self.load
         if off == 0x8:
             # reading time advances it a little, so busy-wait loops terminate
-            self.m.cycles += 6
+            self.m.cycles += 24
             period = self.load + 1
             return self.load - ((self.now() - self.start) % period)
         if off == 0xC:
