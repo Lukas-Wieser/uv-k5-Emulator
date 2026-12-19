@@ -10,7 +10,7 @@ PAGE = r"""<!doctype html><meta charset=utf-8><title>UV-K5 Emulator</title>
 body{font:14px system-ui;background:#222;color:#ddd;margin:16px}
 #wrap{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
 canvas{border:8px solid #111;border-radius:6px;image-rendering:pixelated;background:#9bbe46;width:512px;height:256px}
-.pad{display:grid;grid-template-columns:repeat(6,64px);grid-template-rows:repeat(4,40px);gap:6px}
+.pad{display:grid;grid-template-columns:repeat(5,64px);grid-template-rows:repeat(4,40px);gap:6px}
 button{height:40px;border:0;border-radius:6px;background:#444;color:#eee;font-size:15px;cursor:pointer}
 .pad button{height:auto}
 button:active,button.on{background:#c60}
@@ -44,8 +44,8 @@ Erkannt: <b id=det style="font-size:18px">-</b>
 <script>
 const keys=[["PTT","PTT",1,1,1,2],["SIDE1","S1",1,3,1,1],["SIDE2","S2",1,4,1,1],
 ["1","1",2,1],["2","2",3,1],["3","3",4,1],["4","4",2,2],["5","5",3,2],["6","6",4,2],["7","7",2,3],["8","8",3,3],["9","9",4,3],
-["STAR","*",5,1],["0","0",5,2],["F","#",5,3],
-["MENU","MENU",6,1],["UP","▲",6,2],["DOWN","▼",6,3],["EXIT","EXIT",6,4]];
+["STAR","*",2,4],["0","0",3,4],["F","#",4,4],
+["MENU","MENU",5,1],["UP","▲",5,2],["DOWN","▼",5,3],["EXIT","EXIT",5,4]];
 const pad=document.getElementById('pad');
 function send(path){fetch(path,{method:'POST'});}
 for(const [k,l,c,r,cs,rs] of keys){const b=document.createElement('button');b.textContent=l;b.id='k'+k;b.style.gridColumn=c+(cs?' / span '+cs:'');b.style.gridRow=r+(rs?' / span '+rs:'');
