@@ -1,5 +1,36 @@
 """Entry point for the packaged exe (PyInstaller): starts the live view, opens the browser."""
-from uvk5sim.__main__ import main
+import sys
+
+
+def diag():
+    import ctypes
+    import unicorn
+    from unicorn import unicorn_const
+    import unicorn.unicorn_py3.unicorn as u
+    print("python", sys.version, "frozen", getattr(sys, "frozen", False), "meipass", getattr(sys, "_MEIPASS", None))
+    print("unicorn", getattr(unicorn, "__version__", "?"), "binding file", u.__file__)
+    lib = getattr(u, "_uc", None)
+    print("lib", lib, getattr(lib, "_name", None))
+    try:
+        print("uc_version", unicorn.uc_version())
+    except Exception as e:
+        print("uc_version failed", e)
+    import os
+    base = getattr(sys, "_MEIPASS", os.path.dirname(unicorn.__file__))
+    for root, _, files in os.walk(base):
+        for f in files:
+            if "unicorn" in f.lower() and f.lower().endswith((".dll", ".pyd")):
+                print("found", os.path.join(root, f), os.path.getsize(os.path.join(root, f)))
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+    print("Uc created", flush=True)
+    uc.mem_map(0, 0x10000)
+    print("mem_map ok", flush=True)
+
 
 if __name__ == "__main__":
-    main()
+    if "--diag" in sys.argv:
+        diag()
+    else:
+        from uvk5sim.__main__ import main
+        main()

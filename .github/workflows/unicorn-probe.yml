@@ -55,6 +55,8 @@ jobs:
         shell: pwsh
         run: |
           $exe = if ("${{ matrix.variant }}" -eq "onedir-collect-all") { "dist\sim\sim.exe" } else { "dist\sim.exe" }
+          & $exe --diag
+          Write-Host "diag exit code: $LASTEXITCODE"
           & $exe tests\fw\pager-main.bin --run-ms 500 --shot s.png
           Write-Host "exit code: $LASTEXITCODE"
           Get-Content uv-k5-sim-crash.log -ErrorAction SilentlyContinue
