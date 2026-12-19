@@ -1,0 +1,53 @@
+from .machine import Peripheral, CPU_HZ
+
+
+class SysTick(Peripheral):
+    base = 0xE000E010
+    size = 0x10
+
+    def __init__(self, machine):
+        self.m = machine
+        self.ctrl = 0
+        self.load = 0
+        self.start = 0           # cycle count at last reload
+        self.fired = 0
+
+    def now(self):
+        return self.m.cycles
+
+    def read(self, off, size):
+        if off == 0x0:
+            return self.ctrl
+        if off == 0x4:
+            return self.load
+        if off == 0x8:
+            # reading time advances it a little, so busy-wait loops terminate
+            self.m.cycles += 6
+            period = self.load + 1
+            return self.load - ((self.now() - self.start) % period)
+        if off == 0xC:
+            return 0
+        return None
+
+    def write(self, off, size, val):
+        if off == 0x0:
+            self.ctrl = val & 7
+            return True
+        if off == 0x4:
+            self.load = val & 0xFFFFFF
+            return True
+        if off == 0x8:
+            self.start = self.now()
+            return True
+        return False
+
+    def poll(self):
+        """Raise the SysTick exception for each elapsed period."""
+        if not (self.ctrl & 1):
+            return
+        period = self.load + 1
+        n = (self.now() - self.start) // period
+        if n > self.fired:
+            self.fired = n
+            if self.ctrl & 2:
+                self.m.raise_exc(15)
