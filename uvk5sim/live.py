@@ -1,5 +1,6 @@
 """Live view: emulator thread + tiny HTTP server (stdlib only). Open http://localhost:8080"""
 import json
+import queue
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -138,6 +139,30 @@ class Live:
         self.running = True
         self.pending_zvei = None
         self.error = ""
+        self.cmds = queue.Queue()   # all Unicorn work runs on the emulator thread only
+
+    def call(self, fn, timeout=30):
+        """Run fn on the emulator thread, wait for it, re-raise its exception."""
+        done = threading.Event()
+        box = {}
+        self.cmds.put((fn, done, box))
+        if not done.wait(timeout):
+            raise TimeoutError("emulator thread did not respond")
+        if "exc" in box:
+            raise box["exc"]
+        return box.get("val")
+
+    def _drain(self):
+        while True:
+            try:
+                fn, done, box = self.cmds.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                box["val"] = fn()
+            except Exception as e:
+                box["exc"] = e
+            done.set()
 
     # -- firmware / eeprom management (call with lock held) ------------
     def boot(self, fw=None, eeprom=None, name=None):
@@ -175,6 +200,7 @@ class Live:
         r0 = None
         while self.running:
             with self.lock:
+                self._drain()
                 r = self.r
                 if r is not r0:
                     r0, t0, c0 = r, time.monotonic(), (r.m.cycles if r else 0)
@@ -239,42 +265,52 @@ class Live:
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 out = {"ok": True}
-                with live.lock:
-                    r = live.r
-                    try:
-                        if u.path == "/firmware":
-                            from .firmware import load_firmware
-                            live.boot(fw=load_firmware(body), name=q.get("name", "Firmware"))
-                        elif u.path == "/eeprom":
-                            if len(body) != 0x2000:
-                                raise ValueError(f"EEPROM-Image muss 8192 Bytes haben (erhalten: {len(body)})")
-                            live.eeprom = bytes(body)
-                            if live.fw:
-                                live.boot(eeprom=live.eeprom)
-                        elif u.path == "/reset":
-                            if live.fw:
-                                live.boot()
-                        elif r is None:
-                            pass
-                        elif u.path == "/key":
-                            (r.keypad.press if q["down"] == "1" else r.keypad.release)(q["name"])
-                        elif u.path == "/rssi":
-                            r.bk4819.rssi_override = None if q["v"] == "off" else int(q["v"])
-                        elif u.path == "/tone":
-                            r.bk4819.emit_5tone(int(q["i"]))
-                        elif u.path == "/zvei":
-                            live.pending_zvei = (q["code"], int(q.get("dbm", -60)))
-                    except Exception as e:      # bad file etc.: report to the page
-                        out = {"ok": False, "error": str(e)}
+                try:
+                    if u.path == "/firmware":
+                        from .firmware import load_firmware
+                        fw = load_firmware(body)
+                        live.call(lambda: live.boot(fw=fw, name=q.get("name", "Firmware")))
+                    elif u.path == "/eeprom":
+                        if len(body) != 0x2000:
+                            raise ValueError(f"EEPROM-Image muss 8192 Bytes haben (erhalten: {len(body)})")
+                        live.eeprom = bytes(body)
+                        if live.fw:
+                            live.call(lambda: live.boot(eeprom=live.eeprom))
+                    elif u.path == "/reset":
+                        if live.fw:
+                            live.call(live.boot)
+                    else:
+                        with live.lock:
+                            r = live.r
+                            if r is None:
+                                pass
+                            elif u.path == "/key":
+                                (r.keypad.press if q["down"] == "1" else r.keypad.release)(q["name"])
+                            elif u.path == "/rssi":
+                                r.bk4819.rssi_override = None if q["v"] == "off" else int(q["v"])
+                            elif u.path == "/tone":
+                                r.bk4819.emit_5tone(int(q["i"]))
+                            elif u.path == "/zvei":
+                                live.pending_zvei = (q["code"], int(q.get("dbm", -60)))
+                except Exception as e:      # bad file etc.: report to the page
+                    out = {"ok": False, "error": str(e)}
                 self._send(json.dumps(out))
         return H
 
 
-def serve(radio, port=8080, speed=1.0, fw=None, fw_name="", open_browser=False, eeprom=None):
-    live = Live(radio, speed, fw_name)
+def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=False, eeprom=None):
+    live = Live(None, speed, fw_name)
     live.fw = fw
     live.eeprom = eeprom
-    threading.Thread(target=live.loop, args=(speed,), daemon=True).start()
+    if fw:
+        live.cmds.put((live.boot, threading.Event(), {}))   # first boot happens on the emulator thread
+    # Unicorn needs a deep native stack; the default thread stack is too small on Windows.
+    old = threading.stack_size()
+    threading.stack_size(256 * 1024 * 1024)
+    try:
+        threading.Thread(target=live.loop, args=(speed,), daemon=True).start()
+    finally:
+        threading.stack_size(old)
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", port), live.handler())
     except OSError as e:

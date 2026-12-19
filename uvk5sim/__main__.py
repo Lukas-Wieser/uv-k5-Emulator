@@ -24,9 +24,7 @@ def main():
     fw = load_firmware(open(args.firmware, "rb").read()) if args.firmware else None
     if args.serve or not args.firmware:        # double-click / no arguments: live view
         from .live import serve
-        from .system import Radio
-        r = Radio(fw, ee) if fw else None
-        serve(r, args.serve or 8080, args.speed, fw=fw, fw_name=os.path.basename(args.firmware or ""),
+        serve(None, args.serve or 8080, args.speed, fw=fw, fw_name=os.path.basename(args.firmware or ""),
               open_browser=not args.no_browser, eeprom=ee)
         return
     from .system import Radio
