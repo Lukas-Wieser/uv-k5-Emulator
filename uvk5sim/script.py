@@ -5,6 +5,8 @@
     key F long          # hold 700 ms
     keys 1234           # tap each digit
     down F / up F       # hold / release
+    rssi -80            # fixed RSSI in dBm (off = noise floor)
+    zvei 12345 [dBm]    # play a 5-tone sequence
     shot out/home.png
 """
 import os
@@ -27,6 +29,10 @@ def run_script(radio, text, outdir=".", log=print):
             radio.keypad.press(a[0])
         elif cmd == "up":
             radio.keypad.release(a[0])
+        elif cmd == "rssi":
+            radio.bk4819.rssi_override = None if a[0] == "off" else int(a[0])
+        elif cmd == "zvei":
+            radio.send_zvei(a[0], dbm=int(a[1]) if len(a) > 1 else -70)
         elif cmd == "shot":
             path = os.path.join(outdir, a[0])
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
