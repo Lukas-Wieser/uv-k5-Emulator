@@ -49,6 +49,7 @@ class Uart(Peripheral):
         self.rx = deque()
         self.next_rx = 0
         self.last_host = float("-inf")   # monotonic time of the last byte from the host
+        self.reset_at = None     # monotonic time for a restart after CHIRP's "reset radio" (0x05DD)
         self.host_seen = False   # set by the bridge on the first byte from the host (see Bridge._pump)
 
     def read(self, off, size):

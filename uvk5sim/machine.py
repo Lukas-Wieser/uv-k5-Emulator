@@ -43,6 +43,7 @@ class Machine:
         self.unknown: dict[int, int] = {}       # addr -> access count (for logging)
         self.pending: list[int] = []            # exception numbers
         self.in_irq = 0
+        self.reset_requested = False            # firmware asked for a system reset (AIRCR.SYSRESETREQ)
         self.log = log or (lambda *a: None)
         self.delay_seen = set()                 # PCs of SysTick LOAD reads already checked for a delay loop
         self.delay_new = []                     # candidates to check after the current slice
@@ -110,8 +111,14 @@ class Machine:
         self.unknown[addr] = self.unknown.get(addr, 0) + 1
         return self.regs_shadow.get(addr, 0)
 
+    AIRCR = 0xE000ED0C
+
     def _bus_write(self, addr, size, val):
         self.mmio_seq += 1
+        if addr == self.AIRCR and val >> 16 == 0x05FA and val & 4:     # NVIC_SystemReset()
+            self.reset_requested = True
+            self.uc.emu_stop()
+            return
         p = self._find(addr)
         if p and p.write(addr - p.base, size, val):
             return

@@ -25,6 +25,7 @@ class Bridge:
         self.bl_logged = False
         self.t0 = time.monotonic()
         self.t_host = 0.0       # time of the last byte from the host (for the reply latency in the log)
+        self.scan = b""         # tail of the host stream, to spot CHIRP's reset command
         self.late = None        # current reply came too late and is being dropped (None = no reply open)
         self.n_late = 0
         threading.Thread(target=self._pump, daemon=True).start()
@@ -37,8 +38,8 @@ class Bridge:
             self._listen(tcp_port)
 
     def status(self):
-        late = f", {self.n_late} verspätete Antworten verworfen" if self.n_late else ""
-        return f"UART {', '.join(self.ports) or 'aus'}: rx {self.n_rx} B / tx {self.n_tx} B{late}"
+        late = f", {self.n_late} late replies dropped" if self.n_late else ""
+        return f"UART {', '.join(self.ports) or 'off'}: rx {self.n_rx} B / tx {self.n_tx} B{late}"
 
     # -- TX: emulator -> outside ------------------------------------------------
     def _pump(self):
@@ -102,6 +103,19 @@ class Bridge:
         self.n_rx += len(data)
         self.t_host = time.monotonic()
         self.late = None
+        # CHIRP ends an upload with message 0x05DD ("reset radio"): the stock firmware then reboots.
+        # Frame AB CD len 00 + payload XOR 16 6C ...: message id DD 05 -> CB 69 on the wire.
+        self.scan = (self.scan + bytes(data))[-512:]
+        i = self.scan.find(b"\xab\xcd")
+        while i >= 0 and len(self.scan) >= i + 6:
+            if self.scan[i + 2] <= 8 and self.scan[i + 3] == 0 and self.scan[i + 4:i + 6] == b"\xcb\x69":
+                if u is not None and hasattr(u, "reset_at"):
+                    u.reset_at = time.monotonic() + 0.3
+                    self.log(f"{self._ts()} UART: CHIRP reset command, restarting the radio")
+                self.scan = self.scan[i + 6:]
+                i = self.scan.find(b"\xab\xcd")
+            else:
+                i = self.scan.find(b"\xab\xcd", i + 1)
         if u is not None:
             u.host_seen = True
             u.last_host = self.t_host

@@ -1,51 +1,162 @@
 # uv-k5-Emulator
 
-Emulator für das Quansheng UV-K5 (DP32G030, Cortex-M0, BK4819, ST7565): führt ein fertiges Firmware-`.bin` auf dem PC aus, liefert Display-Screenshots als PNG.
+A PC emulator for the **Quansheng UV-K5** handheld radio. It runs an unmodified firmware image
+(`.bin`) on your computer. You can watch and operate the display in the browser, feed in radio signals and
+5-tone (ZVEI) sequences, hear the speaker, and connect CHIRP or a flash tool over a (virtual) serial
+port. No radio is needed.
 
-Stand: Kern, Tastatur, Skriptsprache, BK4819 (RSSI, 5-Ton), Live-Ansicht im Browser (`--serve`), EEPROM-Builder. Kern, SysTick, GPIO, I2C-EEPROM, SPI0 + ST7565, BK4819-Stub (nur Register), SARADC-Stub. Die Pager-Firmware bootet bis zum Home-Screen.
+It was written to develop and test the [UV-K5 Feuerwehr-Pager firmware](https://github.com/Lukas-Wieser/uv-k5-Feuerwehr-Pager),
+but it is firmware-independent: anything built for the DP32G030 that uses the UV-K5 hardware the usual way
+should boot.
+
+> Not affiliated with Quansheng. This is a hobby project. Timing and RF behaviour are approximations, so
+> always confirm results on a real radio.
+
+![Live view](docs/live-view.png)
+
+## Features
+
+- **CPU**: ARM Cortex-M0 (DP32G030) on [Unicorn](https://www.unicorn-engine.org/). It counts 1 instruction
+  as 1 cycle at 48 MHz, and interrupts are injected by hand.
+- **Peripherals**: SysTick, GPIO A/B/C, the bit-banged I²C bus with the 24C64 EEPROM and BK1080, SPI0
+  with the ST7565 display (128×64), the SARADC (battery), the key matrix and PTT, UART1 with its RX DMA ring,
+  and a model of the BK4819 register interface (RSSI, 5-tone decoder flags, tone generator).
+- **Live view in the browser**:
+  - Display, keypad (mouse or PC keyboard), and an RSSI slider.
+  - Sending 5-tone sequences, by button or by decoding real audio: from a microphone, line-in or WAV file,
+    the browser decodes ZVEI-1 and feeds the result to the emulated BK4819.
+  - **Speaker output**: tones, alarms and sirens from the BK4819 tone generator, plus received 5-tone
+    sequences.
+  - English or German interface.
+- **CHIRP / serial port**: the UART is bridged to a COM port or a TCP socket, so CHIRP can read and write
+  the EEPROM like on the real radio.
+- **Bootloader mode**: the emulator announces itself like the radio's bootloader (power on with PTT held)
+  and accepts a firmware through the normal flash protocol.
+- **Persistence**: the last firmware and the EEPROM content are kept between runs.
+- **Headless use**: run for N ms and take a PNG screenshot, or run a small script of key presses,
+  signals and screenshots (for regression tests).
+
+## Quick start (Windows)
+
+1. Download `uv-k5-emulator-windows.zip` from the [Releases](../../releases) page and unzip it. It contains
+   a portable Python, so nothing needs to be installed.
+2. Run `start.bat`. The live view opens at <http://localhost:8080>.
+3. Click **Load firmware** and choose a firmware `.bin`. Both the raw image and the packed (flashable)
+   image work.
+
+`start.bat` connects the UART to `COM9` by default (see [CHIRP](#chirp-and-the-serial-port)). Extra
+arguments are passed on, so for example `start.bat --serial COM5 --speed 2` works.
+
+## Quick start (Python, any OS)
+
+Python 3.10 or newer:
 
 ```
-pip install unicorn pillow
-python -m uvk5sim path/to/firmware.bin --run-ms 1500 --shot screen.png
+pip install -r requirements.txt
+python -m uvk5sim                                   # live view, empty
+python -m uvk5sim firmware.bin --eeprom eeprom.bin --serve
+python -m uvk5sim firmware.bin --run-ms 3000 --shot screen.png   # headless screenshot
 ```
 
-Aufbau: `machine.py` (Unicorn, MMIO-Bus, Exceptions), `systick.py`, `gpio.py`, `i2c.py` (Bit-Bang-Bus, EEPROM, BK1080), `bk4819.py`, `display.py`, `adc.py`, `system.py` (Verdrahtung).
-Offen: Tastatur, UART/CHIRP, BK4819-Verhalten (RSSI, 5-Ton), Skriptsprache, Golden-Vergleich/CI.
+`python -m uvk5sim --help` lists all options.
 
-## Live-Ansicht
+## Live view
+
+| Area | What it does |
+|---|---|
+| Toolbar | Load firmware or EEPROM, save EEPROM, restart, enter bootloader mode, clear firmware, clear EEPROM (all `0xFF`), quit the emulator (saves the EEPROM), switch the language |
+| Display | Live LCD. Below it: virtual time, speed and UART status |
+| Keys | Click the keys, or use the PC keyboard: digits, `Enter` = MENU, `Esc` = EXIT, arrow keys, `Space` = PTT |
+| Receive | RSSI slider (signal level in dBm), and sending a 5-tone sequence at a given level |
+| Speaker | Plays what the radio's speaker would play (amplifier on, GPIOC4). Output device and volume can be chosen |
+| Audio input | Decodes ZVEI-1 from a microphone, line-in, virtual cable or WAV file in the browser, and passes the tones and the level to the emulator |
+
+The language is English by default. The **DE/EN** button switches it, and the browser remembers the choice.
+
+## CHIRP and the serial port
+
+The emulator models UART1 (programming cable, 38400 8N1). With the pager firmware, CHIRP identification,
+EEPROM read and EEPROM write work through the emulator.
+
+- **Windows**: create a virtual port pair with [com0com](https://sourceforge.net/projects/com0com/), for
+  example `COM9 <-> COM6`. Start the emulator on one end (`start.bat` uses `COM9`) and choose the other
+  end (`COM6`) in CHIRP.
+- **Linux/macOS**: `socat -d -d pty,raw,echo=0 pty,raw,echo=0` creates a pair. Pass one end to `--serial`
+  and give the other to CHIRP.
+- **TCP**: `--uart-tcp 5039` offers the UART on `tcp://127.0.0.1:5039`.
+- `--uart-log` prints every transfer, with time stamps and reply latency.
+
+CHIRP waits only 0.5 s for each reply, so while a host is talking the emulator runs faster than real time.
+A reply that would still arrive too late is dropped and counted in the status line, so that CHIRP
+does not read it as the answer to its next request.
+
+## Bootloader mode
+
+Click **Bootloader** or start with `--bootloader`. The emulator then announces itself like the radio's
+bootloader and accepts a firmware image through the usual flash protocol, for example `k5 flash`,
+`build.py` or any UV-K5 flasher over the COM port or TCP bridge. It accepts the raw image, as the real
+bootloader does. After the last block the new firmware starts at once, and the EEPROM is kept. The
+bootloader is a model of the protocol, not original code.
+
+## Saved state
+
+The live view keeps the last firmware and EEPROM in `uv-k5-emulator-data/`, next to `start.bat` or in the
+working directory. Set `UVK5_DATA` to use another folder. Changes the firmware or CHIRP make to the EEPROM
+are saved automatically. Delete the folder to start fresh.
+
+## Scripts (headless)
+
 ```
-python -m uvk5sim fw.bin --eeprom image.bin --serve      # http://localhost:8080
+python -m uvk5sim firmware.bin --eeprom eeprom.bin --script test.txt --outdir shots/
 ```
-Display live, Tasten per Maus/PC-Tastatur, RSSI-Regler, 5-Ton-Knopf. Audio-Eingang (Mikrofon, Line-In, virtuelles Kabel) oder WAV-Datei: der Browser decodiert ZVEI-1 per Goertzel und speist den emulierten BK4819 (Pegel wird zu RSSI).
 
-Lautsprecher: "Ton an" spielt den Audio-Ausgang im Browser (Ausgabegerät wählbar). Hörbar ist, was die Firmware bei eingeschaltetem Verstärker (GPIOC4) ausgibt: BK4819-Tongenerator (Alarm, Sirene, Pieptöne, Pager-Lautstärke über die Tonverstärkung) und im Empfang die simulierten 5-Ton-Folgen. UKW-Radio (BK1080) und echtes Empfangsaudio sind nicht nachgebildet.
+```
+wait 500            # virtual milliseconds
+key MENU            # tap a key (MENU, EXIT, UP, DOWN, F, STAR, 0-9, SIDE1, SIDE2, PTT)
+key F long          # hold for 700 ms
+keys 1234           # tap several digits
+down PTT / up PTT   # hold / release
+rssi -80            # fixed signal level in dBm (off = noise floor)
+zvei 12345 -60      # receive a 5-tone sequence (level optional)
+shot home.png       # save the display as PNG
+```
 
-## Skripte
-`python -m uvk5sim fw.bin --script s.txt --outdir shots/` mit `wait`, `key`, `keys`, `down/up`, `rssi`, `zvei`, `shot` (siehe `uvk5sim/script.py`). EEPROM-Images: `uvk5sim/eeprom_image.py`.
+`uvk5sim/eeprom_image.py` builds EEPROM images for the pager firmware (channels, settings, sequences).
 
-## Windows-Paket
-GitHub Actions baut `uv-k5-emulator-windows.zip` (Artefakt des Workflows `package`, bei Tags `v*` als Release-Datei). Entpacken, `start.bat` starten: Die Live-Ansicht öffnet sich im Browser; **Firmware laden** nimmt das Roh-Image und das gepackte, flashbare `.bin` aus `build.py`. EEPROM laden/speichern und Neustart sind ebenfalls in der Oberfläche.
+## Limitations
 
-`start.bat` startet nur das mitgelieferte, portable Python (`python/`). Ein mit PyInstaller eingefrorenes Unicorn stürzt unter Windows ab (in CI reproduziert), daher keine exe. Fehler landen in `uv-k5-emulator-error.log` bzw. `uv-k5-emulator-crash.log` neben der bat.
+- Timing is approximate: 1 instruction = 1 cycle, and busy-wait delay loops are shortened.
+- No transmitter, no real receiver audio, and no FM broadcast audio (BK1080). The BK4819 is modelled
+  only as far as the firmware needs it: registers, RSSI, 5-tone decoder and tone generator.
+- The backlight PWM, watchdog and flash writes from the firmware itself are not modelled.
 
-## UART / CHIRP
+## Project layout
 
-Der Emulator modelliert UART1 (Programmierkabel, 38400 8N1) samt DMA-Ring der Firmware. Mit der Pager-Firmware laufen Identifikation, EEPROM lesen und schreiben (CHIRP-Klonprotokoll) über den Emulator; `tests/test_uart.py` prüft das (8 KB lesen = EEPROM-Inhalt, 8 Byte schreiben).
+```
+uvk5sim/
+  machine.py      Unicorn core, MMIO bus, exceptions, time model
+  systick.py gpio.py i2c.py display.py adc.py keypad.py uart.py bk4819.py
+  system.py       wiring of the radio (Radio class)
+  live.py         browser live view (HTTP server, page, persistence)
+  bridge.py       UART <-> COM port / TCP
+  bootloader.py   bootloader protocol model
+  script.py       headless scripts
+  eeprom_image.py EEPROM builder for the pager firmware
+tests/            UART/CHIRP and bootloader tests, Windows smoke test
+start.bat         launcher of the Windows package
+```
 
-- **Standard in `start.bat`:** `--serial COM9`. Fehlt COM9, läuft der Emulator trotzdem (Hinweis in der Konsole).
-- **TCP (optional):** `start.bat --uart-tcp 5039` stellt den UART auf `tcp://127.0.0.1:5039` bereit.
-- **COM-Port (für CHIRP, Windows):** mit [com0com](https://sourceforge.net/projects/com0com/) ein Paar anlegen (z. B. COM9 <-> COM6), `start.bat` starten (nutzt COM9), in CHIRP COM6 wählen. Anderer Port: `start.bat --serial COMx` (letzte Angabe gewinnt). (`pyserial` ist im Paket enthalten.)
-- Unter Linux: `socat -d -d pty,raw,echo=0 pty,raw,echo=0` liefert ein Paar; ein Ende an `--serial`, das andere in CHIRP.
-- CHIRP wartet nur 0,5 s auf jede Antwort. Antwortet der Emulator später (zu langsamer PC), wird die Antwort verworfen und in der Statuszeile gezählt, damit CHIRP beim nächsten Versuch nicht die alte Antwort liest. `--uart-log` zeigt pro Antwort die Latenz.
+Tests: `python tests/test_uart.py tests/fw/pager-main.bin` and
+`python tests/test_bootloader.py tests/fw/pager-main.bin`. `tests/fw/pager-main.bin` is a build of the
+[pager firmware](https://github.com/Lukas-Wieser/uv-k5-Feuerwehr-Pager) (Apache-2.0).
 
-Die Brücke liefert Bytes mit der echten Baudrate in den Ring; die Firmware sieht einen normalen UART-Strom. Nach dem Laden einer anderen Firmware bleibt die Brücke bestehen. Der EEPROM-Inhalt lässt sich danach wie gewohnt über die Oberfläche speichern.
+The Windows package is built by the GitHub Actions workflow `package`. Start it manually with a version bump
+(patch/minor/major), and it creates the tag and the release.
 
-## Zuletzt geladener Stand
+## License
 
-Die Live-Ansicht merkt sich die zuletzt geladene Firmware und den EEPROM-Inhalt in `uv-k5-emulator-data/` (neben `start.bat`, bzw. im Arbeitsverzeichnis; anderer Ort über `UVK5_DATA`). Beim Start ohne Firmware-Argument wird damit weitergemacht. EEPROM-Änderungen der Firmware (und über CHIRP) werden automatisch gesichert. Zum Zurücksetzen den Ordner löschen.
+[Mozilla Public License 2.0](LICENSE).
 
-## Bootloader-Modus
-
-Wie beim Gerät (Einschalten mit PTT) meldet sich der Emulator als Bootloader und nimmt eine Firmware über das Flash-Protokoll an (`k5 flash`, `build.py` o. Ä. über COM-Port bzw. TCP-Brücke). Aktivieren mit dem Button **Bootloader** oder `start.bat --bootloader`. Nach dem letzten Block startet die neue Firmware sofort (am Gerät wäre ein Neustart nötig); der EEPROM-Inhalt bleibt erhalten. Verwendet wird das rohe `.bin` (nicht `.packed.bin`), wie bei der echten Hardware. Der Bootloader ist ein Software-Modell des Protokolls, kein Originalcode.
-
-Buttons **Firmware löschen** (entfernt Firmware und gemerkte Firmware, EEPROM bleibt) und **Speicher löschen** (EEPROM komplett 0xFF, Firmware startet neu).
+The Windows package also contains third-party software under its own licenses: Python (PSF License),
+[Unicorn](https://github.com/unicorn-engine/unicorn) (GPL-2.0, source on GitHub and PyPI), Pillow
+(MIT-CMU) and pyserial (BSD-3-Clause).

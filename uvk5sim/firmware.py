@@ -30,4 +30,4 @@ def load_firmware(data: bytes) -> bytes:
         plain = plain[:0x2000] + plain[0x2010:]       # drop the inserted version string
         if _plausible(plain):
             return plain
-    raise ValueError("Keine gültige UV-K5-Firmware (weder Rohimage noch gepacktes .bin)")
+    raise ValueError("not a valid UV-K5 firmware (neither a raw image nor a packed .bin)")

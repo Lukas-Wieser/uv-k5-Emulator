@@ -59,6 +59,7 @@ jobs:
           Set-Content "$app\python\python312._pth" "python312.zip`n.`nLib\site-packages`nimport site"
           Copy-Item start.bat "$app\start.bat"
           Copy-Item README.md "$app\README.md"
+          Copy-Item LICENSE "$app\LICENSE.txt"
           Compress-Archive -Path $app\* -DestinationPath uv-k5-emulator-windows.zip
       - name: Smoke test (start, load firmware, run, check state)
         shell: pwsh
