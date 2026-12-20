@@ -8,6 +8,9 @@ import threading
 import time
 
 
+LATE = 0.48     # s; CHIRP waits 0.5 s for a reply
+
+
 class Bridge:
     def __init__(self, get_uart, serial_port=None, tcp_port=None, log=print, verbose=False):
         self.get_uart = get_uart       # callable -> current Uart (the radio is replaced on firmware load)
@@ -22,6 +25,8 @@ class Bridge:
         self.bl_logged = False
         self.t0 = time.monotonic()
         self.t_host = 0.0       # time of the last byte from the host (for the reply latency in the log)
+        self.late = None        # current reply came too late and is being dropped (None = no reply open)
+        self.n_late = 0
         threading.Thread(target=self._pump, daemon=True).start()
         if serial_port:
             try:
@@ -32,7 +37,8 @@ class Bridge:
             self._listen(tcp_port)
 
     def status(self):
-        return f"UART {', '.join(self.ports) or 'aus'}: rx {self.n_rx} B / tx {self.n_tx} B"
+        late = f", {self.n_late} verspätete Antworten verworfen" if self.n_late else ""
+        return f"UART {', '.join(self.ports) or 'aus'}: rx {self.n_rx} B / tx {self.n_tx} B{late}"
 
     # -- TX: emulator -> outside ------------------------------------------------
     def _pump(self):
@@ -47,6 +53,22 @@ class Bridge:
                 if self.verbose:
                     self.log(f"UART: {len(data)} bytes of start-up output dropped")
                 data.clear()
+            if data and getattr(u, "version", None) is None:
+                # A reply that starts after CHIRP's 0.5 s timeout would sit in CHIRP's input buffer and
+                # be read as the answer to its next request: every later attempt would fail until the
+                # port is reopened. Drop such a reply completely (up to its frame end DC BA).
+                lat = time.monotonic() - self.t_host
+                if self.late is None:
+                    self.late = self.t_host > 0 and LATE < lat < 5.0
+                    if self.late:
+                        self.n_late += 1
+                        self.log(f"{self._ts()} UART: reply {lat * 1000:.0f} ms after the request dropped "
+                                 f"(host timeout 500 ms, emulator too slow)")
+                late = self.late
+                if bytes(data[-2:]) == b"\xdc\xba":
+                    self.late = None
+                if late:
+                    data.clear()
             if data:
                 with self.lock:
                     sinks = list(self.sinks)
@@ -79,6 +101,7 @@ class Bridge:
         u = self.get_uart()
         self.n_rx += len(data)
         self.t_host = time.monotonic()
+        self.late = None
         if u is not None:
             u.host_seen = True
             u.last_host = self.t_host

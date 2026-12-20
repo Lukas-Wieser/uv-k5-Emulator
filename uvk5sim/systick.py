@@ -21,6 +21,7 @@ class SysTick(Peripheral):
         if off == 0x0:
             return self.ctrl
         if off == 0x4:
+            self.m.delay_load_read()
             return self.load
         if off == 0x8:
             # reading time advances it a little, so busy-wait loops terminate. Long delay loops
@@ -32,6 +33,7 @@ class SysTick(Peripheral):
             period = self.load + 1
             return self.load - ((self.now() - self.start) % period)
         if off == 0xC:
+            self.m.delay_calib_read()     # patched delay loop (see Machine._check_delay)
             return 0
         return None
 

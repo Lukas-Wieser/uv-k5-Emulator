@@ -16,9 +16,20 @@ class Keypad:
     def __init__(self, gpioa, gpioc):
         self.a, self.c = gpioa, gpioc
         self.down = set()
+        self._sync()
+
+    def _sync(self):
+        """Hook the pins into the GPIO banks only while a key is down: with no key pressed the
+        pull-ups give the same levels, and GPIOA is read on every I2C clock edge (hot path)."""
         for pin in (3, 4, 5, 6):
-            gpioa.ext[pin] = lambda p=pin: self._col(p)
-        gpioc.ext[PTT_PIN] = lambda: 0 if "PTT" in self.down else 1
+            if self.down:
+                self.a.ext[pin] = lambda p=pin: self._col(p)
+            else:
+                self.a.ext.pop(pin, None)
+        if self.down:
+            self.c.ext[PTT_PIN] = lambda: 0 if "PTT" in self.down else 1
+        else:
+            self.c.ext.pop(PTT_PIN, None)
 
     def _row_low(self, row):
         pin = 9 + row
@@ -41,6 +52,8 @@ class Keypad:
 
     def press(self, name):
         self.down.add(self.norm(name))
+        self._sync()
 
     def release(self, name):
         self.down.discard(self.norm(name))
+        self._sync()
