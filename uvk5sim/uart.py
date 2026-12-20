@@ -48,6 +48,7 @@ class Uart(Peripheral):
         self.tx = deque()
         self.rx = deque()
         self.next_rx = 0
+        self.host_seen = False   # set by the bridge on the first byte from the host (see Bridge._pump)
 
     def read(self, off, size):
         if off == self.IF:

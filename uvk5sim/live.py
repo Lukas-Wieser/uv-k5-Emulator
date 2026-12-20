@@ -12,13 +12,14 @@ PAGE = r"""<!doctype html><meta charset=utf-8><title>UV-K5 Emulator</title>
 body{font:14px system-ui;background:#222;color:#ddd;margin:16px}
 #wrap{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
 #side{width:420px}
+#main{width:528px}
 #bar a{text-decoration:none}
 fieldset{box-sizing:border-box;width:100%}
 .pad{justify-content:center}
 canvas{display:block}
 canvas{border:8px solid #111;border-radius:6px;image-rendering:pixelated;background:#9bbe46;width:512px;height:256px}
 .pad{display:grid;grid-template-columns:repeat(5,64px);grid-template-rows:repeat(4,40px);gap:6px}
-#bar{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:nowrap}
+#bar{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 #bar button{height:40px;padding:0 16px;white-space:nowrap}
 #bar a{display:flex}
 #fwname{margin-left:8px;color:#9c9}
@@ -41,10 +42,11 @@ fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 <input type=file id=fwfile hidden accept=".bin"><input type=file id=eefile hidden accept=".bin,.eeprom,.dat">
 </div>
 <div id=wrap>
-<div><canvas id=lcd width=128 height=64></canvas><div id=info></div></div>
-<div id=side>
-<fieldset><legend>Tasten (auch PC-Tastatur: Enter=MENU, Esc=EXIT, Leertaste=PTT)</legend>
+<div id=main><canvas id=lcd width=128 height=64></canvas><div id=info></div>
+<fieldset style="margin-top:12px"><legend>Tasten (auch PC-Tastatur: Enter=MENU, Esc=EXIT, Leertaste=PTT)</legend>
 <div class=pad id=pad></div></fieldset>
+</div>
+<div id=side>
 <fieldset><legend>Empfang</legend>
 RSSI <input id=rssi type=range min=-130 max=-40 value=-120 style="width:200px"> <span id=rv>Rauschen</span><br><br>
 5-Ton <input id=code value=12345 size=6> <input id=dbm value=-60 size=4> dBm <button id=zsend style="width:80px">senden</button>
@@ -127,7 +129,7 @@ const ctx=lcd.getContext('2d');const img=ctx.createImageData(128,64);
 async function tick(){try{const s=await (await fetch('/state')).json();
  const on=s.on,px=s.px,d=img.data;
  for(let i=0;i<8192;i++){const v=on&&px[i]=='1';d[i*4]=v?10:155;d[i*4+1]=v?20:190;d[i*4+2]=v?40:70;d[i*4+3]=255;}
- ctx.putImageData(img,0,0);if(s.error){fwname.className='err';fwname.textContent='Emulator-Fehler:\n'+s.error;}else{fwname.className='';fwname.textContent=s.fw||'keine Firmware';}info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2);}catch(e){}
+ ctx.putImageData(img,0,0);if(s.error){fwname.className='err';fwname.textContent='Emulator-Fehler:\n'+s.error;}else{fwname.className='';fwname.textContent=s.fw||'keine Firmware';}info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2)+(s.uart?'  |  '+s.uart:'');}catch(e){}
  setTimeout(tick,66);}
 tick();
 </script>"""
@@ -185,6 +187,7 @@ class Live:
         self.pending_zvei = None
         self.error = ""
         self.store = Store()
+        self.bridge = None
         self.bl = None            # Bootloader instance while in bootloader mode
         self.saved = 0.0
         self.cmds = queue.Queue()   # all Unicorn work runs on the emulator thread only
@@ -230,6 +233,10 @@ class Live:
             self.store.save_fw(self.fw, self.fw_name)
         if self.eeprom is not None:
             self.store.save_eeprom(self.eeprom)
+
+    def uart_status(self):
+        b = self.bridge
+        return b.status() if b else ""
 
     def uart(self):
         """UART-like object (tx/rx deques) of the running radio, or of the bootloader."""
@@ -327,11 +334,11 @@ class Live:
         with self.lock:
             r = self.r
             if r is None:
-                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": self.fw_name if self.bl else "", "error": self.error}
+                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": self.fw_name if self.bl else "", "error": self.error, "uart": self.uart_status()}
             rows = r.lcd.pixels()
             return {"on": r.lcd.on, "px": "".join("".join(map(str, row)) for row in rows),
                     "cycles": r.m.cycles, "speed": self.measured, "fw": self.fw_name,
-                    "error": self.error}
+                    "error": self.error, "uart": self.uart_status()}
 
     def handler(self):
         live = self
@@ -434,7 +441,7 @@ def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=Fa
         return
     if serial_port or uart_tcp:
         from .bridge import Bridge
-        Bridge(live.uart, serial_port, uart_tcp)
+        live.bridge = Bridge(live.uart, serial_port, uart_tcp)
     url = f"http://localhost:{port}"
     print(f"live view: {url}  (Strg+C beendet)")
     if open_browser:
