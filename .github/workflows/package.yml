@@ -1,10 +1,8 @@
 name: package
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
-  workflow_dispatch:
-  pull_request:
+    tags: ["v*"]      # release: build, test, attach the zip
+  workflow_dispatch:  # manual run (Actions tab) for a test build
 
 permissions:
   contents: write   # needed by the release step
