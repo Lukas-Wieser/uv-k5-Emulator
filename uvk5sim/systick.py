@@ -11,6 +11,8 @@ class SysTick(Peripheral):
         self.load = 0
         self.start = 0           # cycle count at last reload
         self.fired = 0
+        self.streak = 0          # consecutive VAL reads with no other MMIO in between (a delay loop)
+        self.last_seq = -1
 
     def now(self):
         return self.m.cycles
@@ -21,8 +23,12 @@ class SysTick(Peripheral):
         if off == 0x4:
             return self.load
         if off == 0x8:
-            # reading time advances it a little, so busy-wait loops terminate
-            self.m.cycles += 48
+            # reading time advances it a little, so busy-wait loops terminate. Long delay loops
+            # (EEPROM write cycles of 8 ms) are stepped 16x faster: far fewer slow Python callbacks.
+            seq = self.m.mmio_seq
+            self.streak = self.streak + 1 if seq == self.last_seq + 1 else 0
+            self.last_seq = seq
+            self.m.cycles += 48 * (16 if self.streak >= 64 else 1)
             period = self.load + 1
             return self.load - ((self.now() - self.start) % period)
         if off == 0xC:

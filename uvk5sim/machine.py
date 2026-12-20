@@ -31,6 +31,7 @@ class Machine:
     def __init__(self, firmware: bytes, log=None):
         self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         self.cycles = 0
+        self.mmio_seq = 0                       # counts MMIO accesses (lets SysTick detect pure delay loops)
         self.periphs: list[Peripheral] = []
         self.regs_shadow: dict[int, int] = {}   # unknown registers just store
         self.unknown: dict[int, int] = {}       # addr -> access count (for logging)
@@ -63,6 +64,7 @@ class Machine:
         return None
 
     def _bus_read(self, addr, size):
+        self.mmio_seq += 1
         p = self._find(addr)
         if p:
             v = p.read(addr - p.base, size)
@@ -72,6 +74,7 @@ class Machine:
         return self.regs_shadow.get(addr, 0)
 
     def _bus_write(self, addr, size, val):
+        self.mmio_seq += 1
         p = self._find(addr)
         if p and p.write(addr - p.base, size, val):
             return

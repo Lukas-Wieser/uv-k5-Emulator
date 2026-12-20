@@ -66,6 +66,7 @@ class Bridge:
         self.log(f"UART host -> radio: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
         if u is not None:
             u.host_seen = True
+            u.last_host = time.monotonic()
             u.rx.extend(data)
 
     def _open_serial(self, name):
@@ -84,7 +85,7 @@ class Bridge:
         def reader():
             while self.running:
                 try:
-                    d = port.read(256)
+                    d = port.read(max(1, port.in_waiting))
                 except Exception:
                     break
                 if d:
