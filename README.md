@@ -166,6 +166,12 @@ The Windows package is built by the GitHub Actions workflow `package`. Start it 
   protocol. It has no display, keys or audio. uv-k5-Emulator runs the actual firmware, so display, keys,
   the receiver model, audio and the firmware's own serial protocol all behave as the firmware decides.
 
+## Support the project
+
+If the emulator is useful to you, you can support its development:
+
+<a href="https://buymeacoffee.com/lukas.wieser"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: support this project" height="48"></a>
+
 ## License
 
 [Mozilla Public License 2.0](LICENSE).
