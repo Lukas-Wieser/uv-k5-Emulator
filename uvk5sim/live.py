@@ -129,7 +129,7 @@ const ctx=lcd.getContext('2d');const img=ctx.createImageData(128,64);
 async function tick(){try{const s=await (await fetch('/state')).json();
  const on=s.on,px=s.px,d=img.data;
  for(let i=0;i<8192;i++){const v=on&&px[i]=='1';d[i*4]=v?10:155;d[i*4+1]=v?20:190;d[i*4+2]=v?40:70;d[i*4+3]=255;}
- ctx.putImageData(img,0,0);if(s.error){fwname.className='err';fwname.textContent='Emulator-Fehler:\n'+s.error;}else{fwname.className='';fwname.textContent=s.fw||'keine Firmware';}info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2)+(s.uart?'  |  '+s.uart:'');}catch(e){}
+ ctx.putImageData(img,0,0);if(s.error){fwname.className='err';fwname.textContent='Emulator-Fehler:\n'+s.error;}else{if(s.bl){fwname.className='err';fwname.textContent='BOOTLOADER-MODUS: antwortet nicht auf CHIRP. "Neustart" startet die Firmware wieder.';}else{fwname.className='';fwname.textContent=s.fw||'keine Firmware';}}info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2)+(s.uart?'  |  '+s.uart:'');}catch(e){}
  setTimeout(tick,66);}
 tick();
 </script>"""
@@ -270,7 +270,6 @@ class Live:
             self.store.save_eeprom(self.eeprom)
         self.r = None
         self.error = ""
-        self.fw_name = "Bootloader-Modus (wartet auf Flash-Tool)"
 
         def done(image):
             self.cmds.put((lambda: self._flashed(image), threading.Event(), {}))
@@ -334,11 +333,12 @@ class Live:
         with self.lock:
             r = self.r
             if r is None:
-                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": self.fw_name if self.bl else "", "error": self.error, "uart": self.uart_status()}
+                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": "Bootloader-Modus (wartet auf Flash-Tool)" if self.bl else "", "error": self.error, "uart": self.uart_status(),
+                        "bl": self.bl is not None}
             rows = r.lcd.pixels()
             return {"on": r.lcd.on, "px": "".join("".join(map(str, row)) for row in rows),
                     "cycles": r.m.cycles, "speed": self.measured, "fw": self.fw_name,
-                    "error": self.error, "uart": self.uart_status()}
+                    "error": self.error, "uart": self.uart_status(), "bl": False}
 
     def handler(self):
         live = self
@@ -392,6 +392,8 @@ class Live:
                     elif u.path == "/reset":
                         if live.fw:
                             live.call(live.boot)
+                        else:
+                            live.call(lambda: setattr(live, "bl", None))   # leave bootloader mode without firmware
                     else:
                         with live.lock:
                             r = live.r

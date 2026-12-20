@@ -1,4 +1,4 @@
 @echo off
 cd /d "%~dp0"
-"%~dp0python\python.exe" -m uvk5sim --uart-tcp 5039 --serial COM99 %*
+"%~dp0python\python.exe" -m uvk5sim --serial COM9 %*
 if errorlevel 1 pause

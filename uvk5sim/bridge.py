@@ -18,6 +18,7 @@ class Bridge:
         self.n_rx = 0           # bytes from the outside to the emulated radio
         self.n_tx = 0           # bytes from the radio to the outside
         self.ports = []
+        self.bl_logged = False
         threading.Thread(target=self._pump, daemon=True).start()
         if serial_port:
             try:
@@ -46,7 +47,13 @@ class Bridge:
                 with self.lock:
                     sinks = list(self.sinks)
                 self.n_tx += len(data)
-                self.log(f"UART radio -> host: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
+                if getattr(u, "version", None) is not None:      # bootloader: one line instead of one per announcement
+                    if not self.bl_logged:
+                        self.log("UART: bootloader mode, announcing (further announcements not logged)")
+                        self.bl_logged = True
+                else:
+                    self.bl_logged = False
+                    self.log(f"UART radio -> host: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
                 for s in sinks:
                     try:
                         s.write(bytes(data))
