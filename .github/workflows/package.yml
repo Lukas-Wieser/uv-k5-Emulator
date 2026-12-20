@@ -71,6 +71,9 @@ jobs:
       - name: Bootloader test
         shell: pwsh
         run: dist\uv-k5-emulator\python\python.exe tests\test_bootloader.py tests\fw\pager-main.bin
+      - name: Default calibration test
+        shell: pwsh
+        run: dist\uv-k5-emulator\python\python.exe tests\test_calibration.py tests\fw\pager-main.bin
       - name: Stop leftover processes
         if: always()
         shell: pwsh

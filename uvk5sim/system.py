@@ -21,6 +21,7 @@ class Radio:
             m.add(g)
         self.i2c = I2CBus(self.gpioa)
         self.eeprom = Eeprom24(data=bytearray(eeprom) if eeprom else None)
+        self._default_calibration()
         self.i2c.attach(0x50, self.eeprom)
         self.bk1080 = Bk1080Stub()
         self.i2c.attach(0x40, self.bk1080)
@@ -36,6 +37,20 @@ class Radio:
         self.uart = Uart(m, self.dma)
         m.add(self.dma)
         m.add(self.uart)
+
+    CAL_BATTERY = 0x1F40        # 6 x uint16: ADC counts at the battery voltage steps (stock layout)
+    CAL_BATTERY_DEFAULT = (1900, 2000, 1900, 1900, 1900, 2300)
+
+    def _default_calibration(self):
+        """A real radio always carries factory calibration. A blank EEPROM (all 0xFF) has none, and
+        firmwares like F4HWN/egzumer then read an absurd battery voltage (counts * 760 / 0xFFFF),
+        treat the battery as empty and power-save at boot without ever drawing a screen. Fill in values
+        that make the simulated ADC (2100 counts) read 8.4 V."""
+        a = self.CAL_BATTERY
+        mem = self.eeprom.mem
+        if all(b == 0xFF for b in mem[a:a + 12]):
+            for i, v in enumerate(self.CAL_BATTERY_DEFAULT):
+                mem[a + 2 * i:a + 2 * i + 2] = v.to_bytes(2, "little")
 
     AUDIO_STEP = 480_000    # speaker output is sampled every 10 ms (the firmware's audio tick)
 
