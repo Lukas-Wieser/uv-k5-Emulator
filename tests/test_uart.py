@@ -56,5 +56,24 @@ def main(fw_path):
     print("write 8 bytes at 0x0300: ok")
 
 
+
+
+def upload_check(fw_path):
+    """Full CHIRP-style upload of an image with erased (0xFF) pages in between; the EEPROM must match."""
+    import struct
+    r = Radio(load_firmware(open(fw_path, "rb").read()), bytes([0xFF]) * 0x2000)
+    r.run_ms(2500)
+    mem = bytearray(0x2000)
+    for a in range(0x2000):
+        mem[a] = 0xFF if (a // 8) % 3 == 0 else (a * 7 + 3) & 0xFF      # every third page erased
+    for a in range(0, 0x1E00, 0x80):
+        msg = b"\x1d\x05" + struct.pack("<BBHBB", 0x88, 0, a, 0x80, 1) + b"\0\0\0\0" + bytes(mem[a:a + 0x80])
+        assert exchange(r, msg, ms=500)[:2] == b"\x1e\x05", hex(a)
+    bad = [a for a in range(0x1E00) if not 0x1D00 <= a < 0x1D10 and r.eeprom.mem[a] != mem[a]]
+    assert not bad, f"EEPROM differs at {len(bad)} bytes, first {hex(bad[0])}"
+    print("upload of 7.5 KB with erased pages: identical")
+
+
 if __name__ == "__main__":
     main(sys.argv[1])
+    upload_check(sys.argv[1])

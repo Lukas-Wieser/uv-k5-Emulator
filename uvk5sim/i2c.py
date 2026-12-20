@@ -61,6 +61,8 @@ class I2CBus:
                 self.cur = self.devs.get(b >> 1)
                 self.rw = b & 1
                 ok = self.cur is not None
+                if ok:
+                    self.cur.start()      # a new transfer begins: the device resets its byte counter
             else:
                 ok = self.cur.write(b)
             self.slave_sda = 0 if ok else 1       # ACK
