@@ -18,6 +18,8 @@ python -m uvk5sim fw.bin --eeprom image.bin --serve      # http://localhost:8080
 ```
 Display live, Tasten per Maus/PC-Tastatur, RSSI-Regler, 5-Ton-Knopf. Audio-Eingang (Mikrofon, Line-In, virtuelles Kabel) oder WAV-Datei: der Browser decodiert ZVEI-1 per Goertzel und speist den emulierten BK4819 (Pegel wird zu RSSI).
 
+Lautsprecher: "Ton an" spielt den Audio-Ausgang im Browser (Ausgabegerät wählbar). Hörbar ist, was die Firmware bei eingeschaltetem Verstärker (GPIOC4) ausgibt: BK4819-Tongenerator (Alarm, Sirene, Pieptöne, Pager-Lautstärke über die Tonverstärkung) und im Empfang die simulierten 5-Ton-Folgen. UKW-Radio (BK1080) und echtes Empfangsaudio sind nicht nachgebildet.
+
 ## Skripte
 `python -m uvk5sim fw.bin --script s.txt --outdir shots/` mit `wait`, `key`, `keys`, `down/up`, `rssi`, `zvei`, `shot` (siehe `uvk5sim/script.py`). EEPROM-Images: `uvk5sim/eeprom_image.py`.
 
