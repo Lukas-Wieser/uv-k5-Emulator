@@ -11,9 +11,9 @@ should boot.
 
 > **Supported hardware: UV-K5 V1/V2 (DP32G030 CPU) only.** Firmware for the UV-K1 and UV-K5 V3
 > (Puya PY32F071 CPU, firmware starting at `0x08000000`, e.g. builds of
-> [uv-k1-k5v3-firmware-custom](https://github.com/armel/uv-k1-k5v3-firmware-custom)) does not run. That
+> [uv-k1-k5v3-firmware-custom](https://github.com/armel/uv-k1-k5v3-firmware-custom)) does not run yet. That
 > hardware has different peripherals and an SPI flash instead of the EEPROM. The emulator rejects such
-> images with a message.
+> images with a message. **Support for the UV-K5 V3 and UV-K1 is coming soon.**
 
 > Not affiliated with Quansheng. This is a hobby project. Timing and RF behaviour are approximations, so
 > always confirm results on a real radio.
@@ -136,7 +136,7 @@ shot home.png       # save the display as PNG
 
 ## Limitations
 
-- Only UV-K5 V1/V2 hardware (DP32G030). UV-K1 / UV-K5 V3 (PY32F071) is not emulated.
+- Only UV-K5 V1/V2 hardware (DP32G030) for now. UV-K1 / UV-K5 V3 (PY32F071) support is coming soon.
 - Timing is approximate: 1 instruction = 1 cycle, and busy-wait delay loops are shortened.
 - No transmitter, no real receiver audio, and no FM broadcast audio (BK1080). The BK4819 is modelled
   only as far as the firmware needs it: registers, RSSI, 5-tone decoder and tone generator.
