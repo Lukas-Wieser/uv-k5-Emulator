@@ -38,6 +38,9 @@ jobs:
       - name: UART test (CHIRP clone protocol)
         shell: pwsh
         run: dist\uv-k5-sim\python\python.exe tests\test_uart.py tests\fw\pager-main.bin
+      - name: Bootloader test
+        shell: pwsh
+        run: dist\uv-k5-sim\python\python.exe tests\test_bootloader.py tests\fw\pager-main.bin
       - name: Stop leftover processes
         if: always()
         shell: pwsh

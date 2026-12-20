@@ -34,6 +34,9 @@ fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 <button id=eebtn>EEPROM laden …</button>
 <a id=eesave href="/eeprom.bin" download="eeprom.bin"><button>EEPROM speichern</button></a>
 <button id=rst>Neustart</button>
+<button id=blbtn>Bootloader</button>
+<button id=clrfw>Firmware löschen</button>
+<button id=clrmem>Speicher löschen</button>
 <span id=fwname>keine Firmware</span>
 <input type=file id=fwfile hidden accept=".bin"><input type=file id=eefile hidden accept=".bin,.eeprom,.dat">
 </div>
@@ -117,7 +120,9 @@ async function upload(path,file,label){const r=await fetch(path,{method:'POST',b
 fwbtn.onclick=()=>fwfile.click();eebtn.onclick=()=>eefile.click();
 fwfile.onchange=()=>{const f=fwfile.files[0];if(f)upload('/firmware?name='+encodeURIComponent(f.name),f,f.name);fwfile.value='';};
 eefile.onchange=()=>{const f=eefile.files[0];if(f)upload('/eeprom',f);eefile.value='';};
-rst.onclick=()=>send('/reset');
+rst.onclick=()=>send('/reset');blbtn.onclick=()=>send('/bootloader');
+clrfw.onclick=()=>{if(confirm('Firmware entfernen? (Der EEPROM-Inhalt bleibt.)'))send('/clear-firmware');};
+clrmem.onclick=()=>{if(confirm('EEPROM löschen (alles 0xFF) und neu starten?'))send('/clear-memory');};
 const ctx=lcd.getContext('2d');const img=ctx.createImageData(128,64);
 async function tick(){try{const s=await (await fetch('/state')).json();
  const on=s.on,px=s.px,d=img.data;
@@ -152,6 +157,13 @@ class Store:
         self._w("last-firmware.bin", fw)
         self._w("last-firmware.name", name.encode())
 
+    def clear_fw(self):
+        for n in ("last-firmware.bin", "last-firmware.name"):
+            try:
+                os.remove(os.path.join(self.dir, n))
+            except OSError:
+                pass
+
     def save_eeprom(self, data):
         self._w("last-eeprom.bin", bytes(data))
 
@@ -173,6 +185,7 @@ class Live:
         self.pending_zvei = None
         self.error = ""
         self.store = Store()
+        self.bl = None            # Bootloader instance while in bootloader mode
         self.saved = 0.0
         self.cmds = queue.Queue()   # all Unicorn work runs on the emulator thread only
 
@@ -211,11 +224,54 @@ class Live:
         elif self.r is not None:
             self.eeprom = bytes(self.r.eeprom.mem)
         self.r = Radio(self.fw, self.eeprom)
+        self.bl = None
         self.error = ""
         if self.fw is not None:
             self.store.save_fw(self.fw, self.fw_name)
         if self.eeprom is not None:
             self.store.save_eeprom(self.eeprom)
+
+    def uart(self):
+        """UART-like object (tx/rx deques) of the running radio, or of the bootloader."""
+        if self.r is not None:
+            return self.r.uart
+        return self.bl
+
+    def clear_firmware(self):
+        """Remove the firmware: the radio is 'empty' (no program), EEPROM is kept."""
+        if self.r is not None:
+            self.eeprom = bytes(self.r.eeprom.mem)
+            self.store.save_eeprom(self.eeprom)
+        self.r = None
+        self.bl = None
+        self.fw = None
+        self.fw_name = ""
+        self.error = ""
+        self.store.clear_fw()
+
+    def clear_memory(self):
+        """Erase the EEPROM (all 0xFF) and restart the firmware, if any."""
+        self.eeprom = b"\xff" * 0x2000
+        self.store.save_eeprom(self.eeprom)
+        if self.fw is not None and self.bl is None:
+            self.boot(eeprom=self.eeprom)
+
+    def enter_bootloader(self):
+        from .bootloader import Bootloader
+        if self.r is not None:
+            self.eeprom = bytes(self.r.eeprom.mem)
+            self.store.save_eeprom(self.eeprom)
+        self.r = None
+        self.error = ""
+        self.fw_name = "Bootloader-Modus (wartet auf Flash-Tool)"
+
+        def done(image):
+            self.cmds.put((lambda: self._flashed(image), threading.Event(), {}))
+        self.bl = Bootloader(done)
+
+    def _flashed(self, image):
+        self.bl = None
+        self.boot(fw=image, name="geflasht (Bootloader)")
 
     def loop(self, speed):
         while self.running:
@@ -244,7 +300,8 @@ class Live:
                 if r is not r0:
                     r0, t0, c0 = r, time.monotonic(), (r.m.cycles if r else 0)
                 if r is None:
-                    pass
+                    if self.bl:
+                        self.bl.poll()
                 elif self.pending_zvei:
                     z, self.pending_zvei = self.pending_zvei, None
                     r.send_zvei(z[0], dbm=z[1], tail_ms=100)
@@ -258,7 +315,7 @@ class Live:
             now = time.monotonic()
             virt = (cyc - c0) / 48e6 if r else 0
             if r is None:
-                time.sleep(0.05)
+                time.sleep(0.02)
                 continue
             if virt / speed > now - t0:
                 time.sleep(virt / speed - (now - t0))
@@ -270,7 +327,7 @@ class Live:
         with self.lock:
             r = self.r
             if r is None:
-                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": "", "error": self.error}
+                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": self.fw_name if self.bl else "", "error": self.error}
             rows = r.lcd.pixels()
             return {"on": r.lcd.on, "px": "".join("".join(map(str, row)) for row in rows),
                     "cycles": r.m.cycles, "speed": self.measured, "fw": self.fw_name,
@@ -319,6 +376,12 @@ class Live:
                         live.eeprom = bytes(body)
                         if live.fw:
                             live.call(lambda: live.boot(eeprom=live.eeprom))
+                    elif u.path == "/clear-firmware":
+                        live.call(live.clear_firmware)
+                    elif u.path == "/clear-memory":
+                        live.call(live.clear_memory)
+                    elif u.path == "/bootloader":
+                        live.call(live.enter_bootloader)
                     elif u.path == "/reset":
                         if live.fw:
                             live.call(live.boot)
@@ -342,7 +405,7 @@ class Live:
 
 
 def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=False, eeprom=None,
-          serial_port=None, uart_tcp=None):
+          serial_port=None, uart_tcp=None, bootloader=False):
     live = Live(None, speed, fw_name)
     if not fw:                  # nothing given on the command line: continue with the last session
         sfw, sname, see = live.store.load()
@@ -352,7 +415,10 @@ def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=Fa
             eeprom = eeprom or see
     live.fw = fw
     live.eeprom = eeprom
-    if fw:
+    if bootloader:
+        live.fw = fw
+        live.cmds.put((live.enter_bootloader, threading.Event(), {}))
+    elif fw:
         live.cmds.put((live.boot, threading.Event(), {}))   # first boot happens on the emulator thread
     # Unicorn needs a deep native stack; the default thread stack is too small on Windows.
     old = threading.stack_size()
@@ -368,7 +434,7 @@ def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=Fa
         return
     if serial_port or uart_tcp:
         from .bridge import Bridge
-        Bridge(lambda: live.r.uart if live.r else None, serial_port, uart_tcp)
+        Bridge(live.uart, serial_port, uart_tcp)
     url = f"http://localhost:{port}"
     print(f"live view: {url}  (Strg+C beendet)")
     if open_browser:
