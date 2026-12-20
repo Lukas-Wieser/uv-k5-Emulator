@@ -1,5 +1,6 @@
 """Live view: emulator thread + tiny HTTP server (stdlib only). Open http://localhost:8080"""
 import json
+import os
 import queue
 import threading
 import time
@@ -127,6 +128,38 @@ tick();
 </script>"""
 
 
+class Store:
+    """Remembers the last firmware and EEPROM between runs (files next to the start script)."""
+    def __init__(self, folder=None):
+        self.dir = folder or os.environ.get("UVK5_DATA") or "uv-k5-sim-data"
+
+    def _w(self, name, data):
+        try:
+            os.makedirs(self.dir, exist_ok=True)
+            with open(os.path.join(self.dir, name), "wb") as f:
+                f.write(data)
+        except OSError:
+            pass
+
+    def _r(self, name):
+        try:
+            with open(os.path.join(self.dir, name), "rb") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    def save_fw(self, fw, name):
+        self._w("last-firmware.bin", fw)
+        self._w("last-firmware.name", name.encode())
+
+    def save_eeprom(self, data):
+        self._w("last-eeprom.bin", bytes(data))
+
+    def load(self):
+        fw, name, ee = self._r("last-firmware.bin"), self._r("last-firmware.name"), self._r("last-eeprom.bin")
+        return fw, (name or b"").decode(errors="replace"), (ee if ee and len(ee) == 0x2000 else None)
+
+
 class Live:
     def __init__(self, radio=None, speed=1.0, fw_name=""):
         self.r = radio
@@ -139,6 +172,8 @@ class Live:
         self.running = True
         self.pending_zvei = None
         self.error = ""
+        self.store = Store()
+        self.saved = 0.0
         self.cmds = queue.Queue()   # all Unicorn work runs on the emulator thread only
 
     def call(self, fn, timeout=30):
@@ -177,6 +212,10 @@ class Live:
             self.eeprom = bytes(self.r.eeprom.mem)
         self.r = Radio(self.fw, self.eeprom)
         self.error = ""
+        if self.fw is not None:
+            self.store.save_fw(self.fw, self.fw_name)
+        if self.eeprom is not None:
+            self.store.save_eeprom(self.eeprom)
 
     def loop(self, speed):
         while self.running:
@@ -212,6 +251,10 @@ class Live:
                 else:
                     r.run_ms(10)
                 cyc = r.m.cycles if r else 0
+                if r is not None and r.eeprom.dirty and time.monotonic() - self.saved > 2:
+                    self.store.save_eeprom(r.eeprom.mem)
+                    r.eeprom.dirty = False
+                    self.saved = time.monotonic()
             now = time.monotonic()
             virt = (cyc - c0) / 48e6 if r else 0
             if r is None:
@@ -301,6 +344,12 @@ class Live:
 def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=False, eeprom=None,
           serial_port=None, uart_tcp=None):
     live = Live(None, speed, fw_name)
+    if not fw:                  # nothing given on the command line: continue with the last session
+        sfw, sname, see = live.store.load()
+        if sfw:
+            fw, fw_name = sfw, sname or "last firmware"
+            live.fw_name = fw_name
+            eeprom = eeprom or see
     live.fw = fw
     live.eeprom = eeprom
     if fw:

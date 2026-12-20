@@ -36,3 +36,7 @@ Der Emulator modelliert UART1 (Programmierkabel, 38400 8N1) samt DMA-Ring der Fi
 - Unter Linux: `socat -d -d pty,raw,echo=0 pty,raw,echo=0` liefert ein Paar; ein Ende an `--serial`, das andere in CHIRP.
 
 Die Brücke liefert Bytes mit der echten Baudrate in den Ring; die Firmware sieht einen normalen UART-Strom. Nach dem Laden einer anderen Firmware bleibt die Brücke bestehen. Der EEPROM-Inhalt lässt sich danach wie gewohnt über die Oberfläche speichern.
+
+## Zuletzt geladener Stand
+
+Die Live-Ansicht merkt sich die zuletzt geladene Firmware und den EEPROM-Inhalt in `uv-k5-sim-data/` (neben `start.bat`, bzw. im Arbeitsverzeichnis; anderer Ort über `UVK5_DATA`). Beim Start ohne Firmware-Argument wird damit weitergemacht. EEPROM-Änderungen der Firmware (und über CHIRP) werden automatisch gesichert. Zum Zurücksetzen den Ordner löschen.
