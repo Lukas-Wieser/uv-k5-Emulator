@@ -15,6 +15,9 @@ class Bridge:
         self.sinks = []                # objects with write(bytes)
         self.lock = threading.Lock()
         self.running = True
+        self.n_rx = 0           # bytes from the outside to the emulated radio
+        self.n_tx = 0           # bytes from the radio to the outside
+        self.ports = []
         threading.Thread(target=self._pump, daemon=True).start()
         if serial_port:
             try:
@@ -24,6 +27,9 @@ class Bridge:
         if tcp_port:
             self._listen(tcp_port)
 
+    def status(self):
+        return f"UART {', '.join(self.ports) or 'aus'}: rx {self.n_rx} B / tx {self.n_tx} B"
+
     # -- TX: emulator -> outside ------------------------------------------------
     def _pump(self):
         while self.running:
@@ -31,9 +37,16 @@ class Bridge:
             data = bytearray()
             while u is not None and u.tx:
                 data.append(u.tx.popleft())
+            if data and not getattr(u, "host_seen", True):
+                # Output before the host ever spoke (the firmware's boot banner) would sit in front of
+                # the first reply and desynchronise CHIRP's fixed-size reads: drop it.
+                self.log(f"UART: {len(data)} bytes of start-up output dropped")
+                data.clear()
             if data:
                 with self.lock:
                     sinks = list(self.sinks)
+                self.n_tx += len(data)
+                self.log(f"UART radio -> host: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
                 for s in sinks:
                     try:
                         s.write(bytes(data))
@@ -49,12 +62,16 @@ class Bridge:
     # -- RX: outside -> emulator ------------------------------------------------
     def _feed(self, data):
         u = self.get_uart()
+        self.n_rx += len(data)
+        self.log(f"UART host -> radio: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
         if u is not None:
+            u.host_seen = True
             u.rx.extend(data)
 
     def _open_serial(self, name):
         import serial   # pyserial
         port = serial.Serial(name, 38400, timeout=0.05, write_timeout=1)
+        self.ports.append(name)
         self.log(f"UART bridged to {name}")
 
         class Sink:
@@ -79,6 +96,7 @@ class Bridge:
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind(("127.0.0.1", tcp_port))
         srv.listen(1)
+        self.ports.append(f"tcp {tcp_port}")
         self.log(f"UART on tcp://127.0.0.1:{tcp_port}")
 
         def accept():
