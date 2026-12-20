@@ -229,13 +229,18 @@ class Live:
             self.eeprom = eeprom
         elif self.r is not None:
             self.eeprom = bytes(self.r.eeprom.mem)
-        self.r = Radio(self.fw, self.eeprom)
+        self._set_radio(Radio(self.fw, self.eeprom))
         self.bl = None
         self.error = ""
         if self.fw is not None:
             self.store.save_fw(self.fw, self.fw_name)
         if self.eeprom is not None:
             self.store.save_eeprom(self.eeprom)
+
+    def _set_radio(self, r):
+        old, self.r = self.r, r
+        if old is not None and old is not r:
+            old.m.close()
 
     def uart_status(self):
         b = self.bridge
@@ -252,7 +257,7 @@ class Live:
         if self.r is not None:
             self.eeprom = bytes(self.r.eeprom.mem)
             self.store.save_eeprom(self.eeprom)
-        self.r = None
+        self._set_radio(None)
         self.bl = None
         self.fw = None
         self.fw_name = ""
@@ -271,7 +276,7 @@ class Live:
         if self.r is not None:
             self.eeprom = bytes(self.r.eeprom.mem)
             self.store.save_eeprom(self.eeprom)
-        self.r = None
+        self._set_radio(None)
         self.error = ""
 
         def done(image):

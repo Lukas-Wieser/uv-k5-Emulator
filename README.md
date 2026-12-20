@@ -34,6 +34,7 @@ Der Emulator modelliert UART1 (Programmierkabel, 38400 8N1) samt DMA-Ring der Fi
 - **TCP (optional):** `start.bat --uart-tcp 5039` stellt den UART auf `tcp://127.0.0.1:5039` bereit.
 - **COM-Port (für CHIRP, Windows):** mit [com0com](https://sourceforge.net/projects/com0com/) ein Paar anlegen (z. B. COM9 <-> COM6), `start.bat` starten (nutzt COM9), in CHIRP COM6 wählen. Anderer Port: `start.bat --serial COMx` (letzte Angabe gewinnt). (`pyserial` ist im Paket enthalten.)
 - Unter Linux: `socat -d -d pty,raw,echo=0 pty,raw,echo=0` liefert ein Paar; ein Ende an `--serial`, das andere in CHIRP.
+- CHIRP wartet nur 0,5 s auf jede Antwort. Antwortet der Emulator später (zu langsamer PC), wird die Antwort verworfen und in der Statuszeile gezählt, damit CHIRP beim nächsten Versuch nicht die alte Antwort liest. `--uart-log` zeigt pro Antwort die Latenz.
 
 Die Brücke liefert Bytes mit der echten Baudrate in den Ring; die Firmware sieht einen normalen UART-Strom. Nach dem Laden einer anderen Firmware bleibt die Brücke bestehen. Der EEPROM-Inhalt lässt sich danach wie gewohnt über die Oberfläche speichern.
 
