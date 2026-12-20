@@ -9,9 +9,10 @@ import time
 
 
 class Bridge:
-    def __init__(self, get_uart, serial_port=None, tcp_port=None, log=print):
+    def __init__(self, get_uart, serial_port=None, tcp_port=None, log=print, verbose=False):
         self.get_uart = get_uart       # callable -> current Uart (the radio is replaced on firmware load)
         self.log = log
+        self.verbose = verbose    # log every transfer (slow on a Windows console, off by default)
         self.sinks = []                # objects with write(bytes)
         self.lock = threading.Lock()
         self.running = True
@@ -41,19 +42,21 @@ class Bridge:
             if data and not getattr(u, "host_seen", True):
                 # Output before the host ever spoke (the firmware's boot banner) would sit in front of
                 # the first reply and desynchronise CHIRP's fixed-size reads: drop it.
-                self.log(f"UART: {len(data)} bytes of start-up output dropped")
+                if self.verbose:
+                    self.log(f"UART: {len(data)} bytes of start-up output dropped")
                 data.clear()
             if data:
                 with self.lock:
                     sinks = list(self.sinks)
                 self.n_tx += len(data)
                 if getattr(u, "version", None) is not None:      # bootloader: one line instead of one per announcement
-                    if not self.bl_logged:
+                    if self.verbose and not self.bl_logged:
                         self.log("UART: bootloader mode, announcing (further announcements not logged)")
                         self.bl_logged = True
                 else:
                     self.bl_logged = False
-                    self.log(f"UART radio -> host: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
+                    if self.verbose:
+                        self.log(f"UART radio -> host: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
                 for s in sinks:
                     try:
                         s.write(bytes(data))
@@ -70,7 +73,8 @@ class Bridge:
     def _feed(self, data):
         u = self.get_uart()
         self.n_rx += len(data)
-        self.log(f"UART host -> radio: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
+        if self.verbose:
+            self.log(f"UART host -> radio: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
         if u is not None:
             u.host_seen = True
             u.last_host = time.monotonic()
