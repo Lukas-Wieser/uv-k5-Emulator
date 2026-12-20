@@ -2,7 +2,17 @@ name: package
 on:
   push:
     tags: ["v*"]      # release: build, test, attach the zip
-  workflow_dispatch:  # manual run (Actions tab) for a test build
+  workflow_dispatch:  # Actions tab -> package -> Run workflow: next version + release
+    inputs:
+      bump:
+        description: "Which part of the version to raise"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      release:
+        description: "Create tag and release (off = only build the zip as artifact)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write   # needed by the release step
@@ -12,6 +22,27 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # all tags, to find the latest version
+      - name: Version (next tag, or the pushed one)
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tag = $env:GITHUB_REF_NAME
+          } else {
+            $latest = git tag --list 'v*' | ForEach-Object { try { [version]($_ -replace '^v','') } catch {} } | Sort-Object | Select-Object -Last 1
+            if (-not $latest) { $latest = [version]'0.0.0' }
+            $maj = $latest.Major; $min = [Math]::Max($latest.Minor,0); $pat = [Math]::Max($latest.Build,0)
+            switch ('${{ inputs.bump }}') {
+              'major' { $maj++; $min = 0; $pat = 0 }
+              'minor' { $min++; $pat = 0 }
+              default { $pat++ }
+            }
+            $tag = "v$maj.$min.$pat"
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "version: $tag"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -47,8 +78,11 @@ jobs:
         with:
           name: uv-k5-sim-windows
           path: uv-k5-sim-windows.zip
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Release (creates the tag, if it does not exist yet)
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
           files: uv-k5-sim-windows.zip
