@@ -12,7 +12,12 @@ should boot.
 > Not affiliated with Quansheng. This is a hobby project. Timing and RF behaviour are approximations, so
 > always confirm results on a real radio.
 
-![Live view](docs/live-view.png)
+![Live view: an alarm after a received 5-tone sequence, speaker on](docs/live-view.png)
+
+![Display screenshots: home screen, settings menu, alarm](docs/screens.png)
+
+*Home screen, settings menu and alarm display of the [pager firmware](https://github.com/Lukas-Wieser/uv-k5-Feuerwehr-Pager),
+taken headless with `--shot` and a demo EEPROM built with `uvk5sim/eeprom_image.py`.*
 
 ## Features
 
@@ -152,6 +157,14 @@ Tests: `python tests/test_uart.py tests/fw/pager-main.bin` and
 
 The Windows package is built by the GitHub Actions workflow `package`. Start it manually with a version bump
 (patch/minor/major), and it creates the tag and the release.
+
+## Related projects
+
+- [sq5bpf/k5emulator](https://github.com/sq5bpf/k5emulator) (GPL-3.0) is a different kind of tool. It does
+  not emulate the CPU and does not run any firmware. Instead it plays the radio towards the programming
+  software over the serial port, which is useful for reverse-engineering the EEPROM layout and the clone
+  protocol. It has no display, keys or audio. uv-k5-Emulator runs the actual firmware, so display, keys,
+  the receiver model, audio and the firmware's own serial protocol all behave as the firmware decides.
 
 ## License
 
