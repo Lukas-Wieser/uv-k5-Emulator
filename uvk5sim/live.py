@@ -35,6 +35,8 @@ fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 <a id=eesave href="/eeprom.bin" download="eeprom.bin"><button>EEPROM speichern</button></a>
 <button id=rst>Neustart</button>
 <button id=blbtn>Bootloader</button>
+<button id=clrfw>Firmware löschen</button>
+<button id=clrmem>Speicher löschen</button>
 <span id=fwname>keine Firmware</span>
 <input type=file id=fwfile hidden accept=".bin"><input type=file id=eefile hidden accept=".bin,.eeprom,.dat">
 </div>
@@ -119,6 +121,8 @@ fwbtn.onclick=()=>fwfile.click();eebtn.onclick=()=>eefile.click();
 fwfile.onchange=()=>{const f=fwfile.files[0];if(f)upload('/firmware?name='+encodeURIComponent(f.name),f,f.name);fwfile.value='';};
 eefile.onchange=()=>{const f=eefile.files[0];if(f)upload('/eeprom',f);eefile.value='';};
 rst.onclick=()=>send('/reset');blbtn.onclick=()=>send('/bootloader');
+clrfw.onclick=()=>{if(confirm('Firmware entfernen? (Der EEPROM-Inhalt bleibt.)'))send('/clear-firmware');};
+clrmem.onclick=()=>{if(confirm('EEPROM löschen (alles 0xFF) und neu starten?'))send('/clear-memory');};
 const ctx=lcd.getContext('2d');const img=ctx.createImageData(128,64);
 async function tick(){try{const s=await (await fetch('/state')).json();
  const on=s.on,px=s.px,d=img.data;
@@ -152,6 +156,13 @@ class Store:
     def save_fw(self, fw, name):
         self._w("last-firmware.bin", fw)
         self._w("last-firmware.name", name.encode())
+
+    def clear_fw(self):
+        for n in ("last-firmware.bin", "last-firmware.name"):
+            try:
+                os.remove(os.path.join(self.dir, n))
+            except OSError:
+                pass
 
     def save_eeprom(self, data):
         self._w("last-eeprom.bin", bytes(data))
@@ -225,6 +236,25 @@ class Live:
         if self.r is not None:
             return self.r.uart
         return self.bl
+
+    def clear_firmware(self):
+        """Remove the firmware: the radio is 'empty' (no program), EEPROM is kept."""
+        if self.r is not None:
+            self.eeprom = bytes(self.r.eeprom.mem)
+            self.store.save_eeprom(self.eeprom)
+        self.r = None
+        self.bl = None
+        self.fw = None
+        self.fw_name = ""
+        self.error = ""
+        self.store.clear_fw()
+
+    def clear_memory(self):
+        """Erase the EEPROM (all 0xFF) and restart the firmware, if any."""
+        self.eeprom = b"\xff" * 0x2000
+        self.store.save_eeprom(self.eeprom)
+        if self.fw is not None and self.bl is None:
+            self.boot(eeprom=self.eeprom)
 
     def enter_bootloader(self):
         from .bootloader import Bootloader
@@ -346,6 +376,10 @@ class Live:
                         live.eeprom = bytes(body)
                         if live.fw:
                             live.call(lambda: live.boot(eeprom=live.eeprom))
+                    elif u.path == "/clear-firmware":
+                        live.call(live.clear_firmware)
+                    elif u.path == "/clear-memory":
+                        live.call(live.clear_memory)
                     elif u.path == "/bootloader":
                         live.call(live.enter_bootloader)
                     elif u.path == "/reset":

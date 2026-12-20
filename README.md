@@ -44,3 +44,5 @@ Die Live-Ansicht merkt sich die zuletzt geladene Firmware und den EEPROM-Inhalt 
 ## Bootloader-Modus
 
 Wie beim Gerät (Einschalten mit PTT) meldet sich der Emulator als Bootloader und nimmt eine Firmware über das Flash-Protokoll an (`k5 flash`, `build.py` o. Ä. über COM-Port bzw. TCP-Brücke). Aktivieren mit dem Button **Bootloader** oder `start.bat --bootloader`. Nach dem letzten Block startet die neue Firmware sofort (am Gerät wäre ein Neustart nötig); der EEPROM-Inhalt bleibt erhalten. Verwendet wird das rohe `.bin` (nicht `.packed.bin`), wie bei der echten Hardware. Der Bootloader ist ein Software-Modell des Protokolls, kein Originalcode.
+
+Buttons **Firmware löschen** (entfernt Firmware und gemerkte Firmware, EEPROM bleibt) und **Speicher löschen** (EEPROM komplett 0xFF, Firmware startet neu).
