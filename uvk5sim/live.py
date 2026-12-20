@@ -35,38 +35,62 @@ fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 #info{font:12px monospace;color:#999;margin-top:8px}
 </style>
 <div id=bar>
-<button id=fwbtn>Firmware laden …</button>
-<button id=eebtn>EEPROM laden …</button>
-<a id=eesave href="/eeprom.bin" download="eeprom.bin"><button>EEPROM speichern</button></a>
-<button id=rst>Neustart</button>
+<button id=fwbtn data-t=fwload></button>
+<button id=eebtn data-t=eeload></button>
+<a id=eesave href="/eeprom.bin" download="eeprom.bin"><button data-t=eesave></button></a>
+<button id=rst data-t=restart></button>
 <button id=blbtn>Bootloader</button>
-<button id=clrfw>Firmware löschen</button>
-<button id=clrmem>Speicher löschen</button>
-<span id=fwname>keine Firmware</span>
+<button id=clrfw data-t=clrfw></button>
+<button id=clrmem data-t=clrmem></button>
+<button id=quit data-t=quit></button>
+<button id=lang title="Sprache / language">DE</button>
+<span id=fwname></span>
 <input type=file id=fwfile hidden accept=".bin"><input type=file id=eefile hidden accept=".bin,.eeprom,.dat">
 </div>
 <div id=wrap>
 <div id=main><canvas id=lcd width=128 height=64></canvas><div id=info></div>
-<fieldset style="margin-top:12px"><legend>Tasten (auch PC-Tastatur: Enter=MENU, Esc=EXIT, Leertaste=PTT)</legend>
+<fieldset style="margin-top:12px"><legend data-t=keys></legend>
 <div class=pad id=pad></div></fieldset>
 </div>
 <div id=side>
-<fieldset><legend>Empfang</legend>
-RSSI <input id=rssi type=range min=-130 max=-40 value=-120 style="width:200px"> <span id=rv>Rauschen</span><br><br>
-5-Ton <input id=code value=12345 size=6> <input id=dbm value=-60 size=4> dBm <button id=zsend style="width:80px">senden</button>
+<fieldset><legend data-t=rx></legend>
+RSSI <input id=rssi type=range min=-130 max=-40 value=-120 style="width:200px"> <span id=rv data-t=noise></span><br><br>
+<span data-t=fivetone></span> <input id=code value=12345 size=6> <input id=dbm value=-60 size=4> dBm <button id=zsend style="width:80px" data-t=send></button>
 </fieldset>
-<fieldset><legend>Lautsprecher (Audio-Ausgang)</legend>
-<label><input type=checkbox id=spk> Ton an</label> <select id=outdev style="width:200px"><option value="">Standard-Ausgang</option></select><br><br>
-Lautstärke <input id=vol type=range min=0 max=100 value=60 style="width:160px"> <span id=spkinfo>-</span>
+<fieldset><legend data-t=spk></legend>
+<label><input type=checkbox id=spk> <span data-t=spkon></span></label> <select id=outdev style="width:200px"><option value="" data-t=defout></option></select><br><br>
+<span data-t=volume></span> <input id=vol type=range min=0 max=100 value=60 style="width:160px"> <span id=spkinfo>-</span>
 </fieldset>
-<fieldset><legend>Audio-Eingang (5-Ton-Decoder im Browser)</legend>
-<select id=dev style="width:260px"><option value="">(Eingang wählen)</option></select>
-<button id=ast style="width:80px">Start</button><br><br>
-<input type=file id=wav accept="audio/*"> <button id=wplay style="width:80px">Abspielen</button><br><br>
-Pegel <meter id=lvl min=-80 max=0 value=-80 style="width:180px"></meter> <span id=lv></span><br>
-Erkannt: <b id=det style="font-size:18px">-</b>
+<fieldset><legend data-t=ain></legend>
+<select id=dev style="width:260px"><option value="" data-t=pickin></option></select>
+<button id=ast style="width:80px" data-t=start></button><br><br>
+<input type=file id=wav accept="audio/*"> <button id=wplay style="width:80px" data-t=play></button><br><br>
+<span data-t=level></span> <meter id=lvl min=-80 max=0 value=-80 style="width:180px"></meter> <span id=lv></span><br>
+<span data-t=detected></span> <b id=det style="font-size:18px">-</b>
 </fieldset></div></div>
 <script>
+const I18N={
+en:{fwload:'Load firmware …',eeload:'Load EEPROM …',eesave:'Save EEPROM',restart:'Restart',clrfw:'Clear firmware',clrmem:'Clear EEPROM',quit:'Quit emulator',
+ keys:'Keys (PC keyboard too: Enter=MENU, Esc=EXIT, Space=PTT)',rx:'Receive',noise:'noise',fivetone:'5-tone',send:'send',
+ spk:'Speaker (audio output)',spkon:'Sound on',defout:'Default output',volume:'Volume',
+ ain:'Audio input (5-tone decoder in the browser)',pickin:'(choose input)',start:'Start',stop:'Stop',play:'Play',level:'Level',detected:'Detected:',
+ nomic:'Microphone access denied',nofw:'no firmware',emuerr:'Emulator error:\n',
+ bl:'BOOTLOADER MODE: does not answer CHIRP. "Restart" starts the firmware again.',
+ qclrfw:'Remove the firmware? (The EEPROM content is kept.)',qclrmem:'Erase the EEPROM (all 0xFF) and restart?',
+ qquit:'Quit the emulator? The EEPROM is saved.',bye:'Emulator stopped. You can close this tab.',err:'Error'},
+de:{fwload:'Firmware laden …',eeload:'EEPROM laden …',eesave:'EEPROM speichern',restart:'Neustart',clrfw:'Firmware löschen',clrmem:'Speicher löschen',quit:'Emulator beenden',
+ keys:'Tasten (auch PC-Tastatur: Enter=MENU, Esc=EXIT, Leertaste=PTT)',rx:'Empfang',noise:'Rauschen',fivetone:'5-Ton',send:'senden',
+ spk:'Lautsprecher (Audio-Ausgang)',spkon:'Ton an',defout:'Standard-Ausgang',volume:'Lautstärke',
+ ain:'Audio-Eingang (5-Ton-Decoder im Browser)',pickin:'(Eingang wählen)',start:'Start',stop:'Stopp',play:'Abspielen',level:'Pegel',detected:'Erkannt:',
+ nomic:'Mikrofon-Zugriff verweigert',nofw:'keine Firmware',emuerr:'Emulator-Fehler:\n',
+ bl:'BOOTLOADER-MODUS: antwortet nicht auf CHIRP. "Neustart" startet die Firmware wieder.',
+ qclrfw:'Firmware entfernen? (Der EEPROM-Inhalt bleibt.)',qclrmem:'EEPROM löschen (alles 0xFF) und neu starten?',
+ qquit:'Emulator beenden? Der EEPROM wird gespeichert.',bye:'Emulator beendet. Der Tab kann geschlossen werden.',err:'Fehler'}};
+let LANG=localStorage.getItem('lang')||'en';
+function T(k){return (I18N[LANG]||I18N.en)[k]||I18N.en[k]||k;}
+function applyLang(){document.documentElement.lang=LANG;
+ for(const e of document.querySelectorAll('[data-t]'))e.textContent=T(e.dataset.t);
+ lang.textContent=LANG=='en'?'DE':'EN';}
 const keys=[["PTT","PTT",1,1,1,2],["SIDE1","S1",1,3,1,1],["SIDE2","S2",1,4,1,1],
 ["1","1",2,1],["2","2",3,1],["3","3",4,1],["4","4",2,2],["5","5",3,2],["6","6",4,2],["7","7",2,3],["8","8",3,3],["9","9",4,3],
 ["STAR","*",2,4],["0","0",3,4],["F","#",4,4],
@@ -82,7 +106,7 @@ const held=new Set();
 addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;const k=map[e.key];if(!k||held.has(k))return;held.add(k);send('/key?name='+k+'&down=1');e.preventDefault();});
 addEventListener('keyup',e=>{const k=map[e.key];if(!k||!held.has(k))return;held.delete(k);send('/key?name='+k+'&down=0');});
 rssi.oninput=()=>{rv.textContent=rssi.value+' dBm';send('/rssi?v='+rssi.value);};
-rv.onclick=()=>{rv.textContent='Rauschen';send('/rssi?v=off');};
+rv.onclick=()=>{rv.textContent=T('noise');send('/rssi?v=off');};
 zsend.onclick=()=>send('/zvei?code='+encodeURIComponent(code.value)+'&dbm='+dbm.value);
 
 // ---- Audio input: ZVEI-1 tone decoder (Goertzel), feeds the emulated BK4819 ----
@@ -90,7 +114,7 @@ const FREQ=[1060,1160,1270,1400,1530,1670,1830,2000,2200,2400,2600];
 const SYM="1234567890R";
 let actx=null,srcNode=null,stream=null,proc=null,lastRssi=0,lastTone=0,audioOn=false,detHist="";
 async function listDevices(){
- try{const t=await navigator.mediaDevices.getUserMedia({audio:true});t.getTracks().forEach(x=>x.stop());}catch(e){det.textContent='Mikrofon-Zugriff verweigert';}
+ try{const t=await navigator.mediaDevices.getUserMedia({audio:true});t.getTracks().forEach(x=>x.stop());}catch(e){det.textContent=T('nomic');}
  const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind=='audioinput');
  dev.innerHTML='';for(const d of ds){const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||d.deviceId;dev.append(o);}
  const os=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind=='audiooutput'&&d.deviceId!='default');
@@ -131,10 +155,10 @@ function onAudio(buf,fs){
 function startGraph(node,out){actx=node.context;
  proc=actx.createScriptProcessor(1024,1,1);proc.onaudioprocess=e=>onAudio(e.inputBuffer.getChannelData(0),actx.sampleRate);
  node.connect(proc);const mute=actx.createGain();mute.gain.value=0;proc.connect(mute);mute.connect(actx.destination);
- if(out)node.connect(actx.destination);audioOn=true;ast.textContent='Stopp';}
+ if(out)node.connect(actx.destination);audioOn=true;ast.textContent=T('stop');}
 async function stopAudio(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
  if(srcNode&&srcNode.stop){try{srcNode.stop()}catch(e){}}
- if(proc)proc.disconnect();if(actx)await actx.close();actx=proc=srcNode=null;audioOn=false;ast.textContent='Start';send('/rssi?v=off');}
+ if(proc)proc.disconnect();if(actx)await actx.close();actx=proc=srcNode=null;audioOn=false;ast.textContent=T('start');send('/rssi?v=off');}
 ast.onclick=async()=>{if(audioOn){await stopAudio();return;}
  stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:dev.value?{exact:dev.value}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
  actx=new AudioContext();srcNode=actx.createMediaStreamSource(stream);startGraph(srcNode,false);};
@@ -142,19 +166,24 @@ wplay.onclick=async()=>{if(audioOn)await stopAudio();const f=wav.files[0];if(!f)
  actx=new AudioContext();const b=await actx.decodeAudioData(await f.arrayBuffer());
  srcNode=actx.createBufferSource();srcNode.buffer=b;startGraph(srcNode,true);srcNode.start();srcNode.onended=()=>setTimeout(stopAudio,500);};
 async function upload(path,file,label){const r=await fetch(path,{method:'POST',body:await file.arrayBuffer()});
- const j=await r.json();if(!j.ok)alert(j.error||'Fehler');else if(label)fwname.textContent=label;}
+ const j=await r.json();if(!j.ok)alert(j.error||T('err'));else if(label)fwname.textContent=label;}
 fwbtn.onclick=()=>fwfile.click();eebtn.onclick=()=>eefile.click();
 fwfile.onchange=()=>{const f=fwfile.files[0];if(f)upload('/firmware?name='+encodeURIComponent(f.name),f,f.name);fwfile.value='';};
 eefile.onchange=()=>{const f=eefile.files[0];if(f)upload('/eeprom',f);eefile.value='';};
 rst.onclick=()=>send('/reset');blbtn.onclick=()=>send('/bootloader');
-clrfw.onclick=()=>{if(confirm('Firmware entfernen? (Der EEPROM-Inhalt bleibt.)'))send('/clear-firmware');};
-clrmem.onclick=()=>{if(confirm('EEPROM löschen (alles 0xFF) und neu starten?'))send('/clear-memory');};
+clrfw.onclick=()=>{if(confirm(T('qclrfw')))send('/clear-firmware');};
+clrmem.onclick=()=>{if(confirm(T('qclrmem')))send('/clear-memory');};
+lang.onclick=()=>{LANG=LANG=='en'?'de':'en';localStorage.setItem('lang',LANG);applyLang();};
+let stopped=false;
+quit.onclick=async()=>{if(!confirm(T('qquit')))return;stopped=true;try{await fetch('/quit',{method:'POST'});}catch(e){}
+ if(sctx)sctx.close();document.body.innerHTML='<p style="font-size:18px;margin:40px">'+T('bye')+'</p>';};
+applyLang();
 const ctx=lcd.getContext('2d');const img=ctx.createImageData(128,64);
 async function tick(){try{const s=await (await fetch('/state')).json();
  const on=s.on,px=s.px,d=img.data;
  for(let i=0;i<8192;i++){const v=on&&px[i]=='1';d[i*4]=v?10:155;d[i*4+1]=v?20:190;d[i*4+2]=v?40:70;d[i*4+3]=255;}
- ctx.putImageData(img,0,0);spkFeed(s.aud);if(s.error){fwname.className='err';fwname.textContent='Emulator-Fehler:\n'+s.error;}else{if(s.bl){fwname.className='err';fwname.textContent='BOOTLOADER-MODUS: antwortet nicht auf CHIRP. "Neustart" startet die Firmware wieder.';}else{fwname.className='';fwname.textContent=s.fw||'keine Firmware';}}info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2)+(s.uart?'  |  '+s.uart:'');}catch(e){}
- setTimeout(tick,66);}
+ ctx.putImageData(img,0,0);spkFeed(s.aud);if(s.error){fwname.className='err';fwname.textContent=T('emuerr')+s.error;}else{if(s.bl){fwname.className='err';fwname.textContent=T('bl');}else{fwname.className='';fwname.textContent=s.fw||T('nofw');}}info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2)+(s.uart?'  |  '+s.uart:'');}catch(e){}
+ if(!stopped)setTimeout(tick,66);}
 tick();
 </script>"""
 
@@ -162,7 +191,13 @@ tick();
 class Store:
     """Remembers the last firmware and EEPROM between runs (files next to the start script)."""
     def __init__(self, folder=None):
-        self.dir = folder or os.environ.get("UVK5_DATA") or "uv-k5-sim-data"
+        self.dir = folder or os.environ.get("UVK5_DATA") or "uv-k5-emulator-data"
+        if not folder and not os.environ.get("UVK5_DATA") and not os.path.isdir(self.dir) \
+                and os.path.isdir("uv-k5-sim-data"):
+            try:        # data folder of the time before the rename (uv-k5-sim)
+                os.rename("uv-k5-sim-data", self.dir)
+            except OSError:
+                self.dir = "uv-k5-sim-data"
 
     def _w(self, name, data):
         try:
@@ -259,6 +294,11 @@ class Live:
         if self.eeprom is not None:
             self.store.save_eeprom(self.eeprom)
 
+    def save_now(self):
+        """Write the EEPROM to the data folder (before quitting)."""
+        if self.r is not None:
+            self.store.save_eeprom(bytes(self.r.eeprom.mem))
+
     def _set_radio(self, r):
         old, self.r = self.r, r
         if old is not None and old is not r:
@@ -307,7 +347,7 @@ class Live:
 
     def _flashed(self, image):
         self.bl = None
-        self.boot(fw=image, name="geflasht (Bootloader)")
+        self.boot(fw=image, name="flashed via bootloader")
 
     def loop(self, speed):
         while self.running:
@@ -318,7 +358,7 @@ class Live:
                 self.error = traceback.format_exc()
                 print(self.error)
                 try:
-                    with open("uv-k5-sim-error.log", "a") as f:
+                    with open("uv-k5-emulator-error.log", "a") as f:
                         f.write(self.error + "\n")
                 except OSError:
                     pass
@@ -344,6 +384,10 @@ class Live:
                     r.send_zvei(z[0], dbm=z[1], tail_ms=100)
                 else:
                     r.run_ms(10)
+                    u = r.uart
+                    if r.m.reset_requested or (u.reset_at and time.monotonic() >= u.reset_at and not u.rx):
+                        self.boot()         # restart like the radio; EEPROM (e.g. a CHIRP upload) is kept
+                        continue
                 cyc = r.m.cycles if r else 0
                 # Autosave only while no host talks over the UART (a slow disk, virus scanner or sync
                 # client must never delay a CHIRP reply) and write from a helper thread.
@@ -374,7 +418,7 @@ class Live:
         with self.lock:
             r = self.r
             if r is None:
-                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": "Bootloader-Modus (wartet auf Flash-Tool)" if self.bl else "", "error": self.error, "uart": self.uart_status(),
+                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": "bootloader mode (waiting for a flash tool)" if self.bl else "", "error": self.error, "uart": self.uart_status(),
                         "bl": self.bl is not None}
             rows = r.lcd.pixels()
             return {"on": r.lcd.on, "px": "".join("".join(map(str, row)) for row in rows),
@@ -429,7 +473,7 @@ class Live:
                         live.call(lambda: live.boot(fw=fw, name=q.get("name", "Firmware")))
                     elif u.path == "/eeprom":
                         if len(body) != 0x2000:
-                            raise ValueError(f"EEPROM-Image muss 8192 Bytes haben (erhalten: {len(body)})")
+                            raise ValueError(f"EEPROM image must be 8192 bytes (got {len(body)})")
                         live.eeprom = bytes(body)
                         if live.fw:
                             live.call(lambda: live.boot(eeprom=live.eeprom))
@@ -439,6 +483,9 @@ class Live:
                         live.call(live.clear_memory)
                     elif u.path == "/bootloader":
                         live.call(live.enter_bootloader)
+                    elif u.path == "/quit":
+                        live.call(live.save_now)
+                        threading.Timer(0.3, live.srv.shutdown).start()
                     elif u.path == "/reset":
                         if live.fw:
                             live.call(live.boot)
@@ -488,19 +535,21 @@ def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=Fa
     finally:
         threading.stack_size(old)
     try:
-        srv = ThreadingHTTPServer(("127.0.0.1", port), live.handler())
+        srv = live.srv = ThreadingHTTPServer(("127.0.0.1", port), live.handler())
     except OSError as e:
-        print(f"Port {port} nicht verfügbar: {e}")
+        print(f"port {port} not available: {e}")
         return
     if serial_port or uart_tcp:
         from .bridge import Bridge
         live.bridge = Bridge(live.uart, serial_port, uart_tcp, verbose=uart_log)
     url = f"http://localhost:{port}"
-    print(f"live view: {url}  (Strg+C beendet)")
+    print(f"live view: {url}  (Ctrl+C or 'Quit emulator' stops it)")
     if open_browser:
         import webbrowser
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        live.running = False
+        pass
+    live.running = False
+    print("emulator stopped")

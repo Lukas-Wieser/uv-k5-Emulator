@@ -6,7 +6,7 @@ def main():
     if not os.environ.get("UVK5_NO_FAULTHANDLER"):
         import faulthandler
         try:
-            faulthandler.enable(open("uv-k5-sim-crash.log", "a"), all_threads=True)
+            faulthandler.enable(open("uv-k5-emulator-crash.log", "a"), all_threads=True)
         except OSError:
             faulthandler.enable()
     ap = argparse.ArgumentParser(prog="uvk5sim", description="UV-K5 (DP32G030) emulator")
