@@ -2,6 +2,7 @@
 import json
 import os
 import queue
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -317,10 +318,14 @@ class Live:
                 else:
                     r.run_ms(10)
                 cyc = r.m.cycles if r else 0
-                if r is not None and r.eeprom.dirty and time.monotonic() - self.saved > 2:
-                    self.store.save_eeprom(r.eeprom.mem)
+                # Autosave only while no host talks over the UART (a slow disk, virus scanner or sync
+                # client must never delay a CHIRP reply) and write from a helper thread.
+                if (r is not None and r.eeprom.dirty and time.monotonic() - self.saved > 2
+                        and time.monotonic() - r.uart.last_host > 3):
+                    snapshot = bytes(r.eeprom.mem)
                     r.eeprom.dirty = False
                     self.saved = time.monotonic()
+                    threading.Thread(target=self.store.save_eeprom, args=(snapshot,), daemon=True).start()
             now = time.monotonic()
             if r is None:
                 time.sleep(0.02)
@@ -423,7 +428,8 @@ class Live:
 
 
 def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=False, eeprom=None,
-          serial_port=None, uart_tcp=None, bootloader=False):
+          serial_port=None, uart_tcp=None, bootloader=False, uart_log=False):
+    sys.setswitchinterval(0.001)    # let the UART bridge threads run promptly
     live = Live(None, speed, fw_name)
     if not fw:                  # nothing given on the command line: continue with the last session
         sfw, sname, see = live.store.load()
@@ -452,7 +458,7 @@ def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=Fa
         return
     if serial_port or uart_tcp:
         from .bridge import Bridge
-        live.bridge = Bridge(live.uart, serial_port, uart_tcp)
+        live.bridge = Bridge(live.uart, serial_port, uart_tcp, verbose=uart_log)
     url = f"http://localhost:{port}"
     print(f"live view: {url}  (Strg+C beendet)")
     if open_browser:
