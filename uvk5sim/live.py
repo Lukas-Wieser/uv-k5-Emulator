@@ -7,6 +7,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+UART_TURBO = 8.0   # speed factor while a host is talking over the UART
+
 PAGE = r"""<!doctype html><meta charset=utf-8><title>UV-K5 Emulator</title>
 <style>
 body{font:14px system-ui;background:#222;color:#ddd;margin:16px}
@@ -299,6 +301,7 @@ class Live:
     def _loop(self, speed):
         t0, c0, last = time.monotonic(), 0, time.monotonic()
         r0 = None
+        eff0 = speed
         while self.running:
             with self.lock:
                 self._drain()
@@ -319,12 +322,18 @@ class Live:
                     r.eeprom.dirty = False
                     self.saved = time.monotonic()
             now = time.monotonic()
-            virt = (cyc - c0) / 48e6 if r else 0
             if r is None:
                 time.sleep(0.02)
                 continue
-            if virt / speed > now - t0:
-                time.sleep(virt / speed - (now - t0))
+            # While the host talks over the UART (CHIRP has a 0.5 s reply timeout, the firmware needs
+            # ~300 virtual ms per EEPROM block) run faster than real time so replies arrive in time.
+            busy = bool(r.uart.rx) or now - r.uart.last_host < 1.0
+            eff = speed * (UART_TURBO if busy else 1.0)
+            if eff != eff0:
+                eff0, t0, c0 = eff, now, cyc
+            virt = (cyc - c0) / 48e6
+            if virt / eff > now - t0:
+                time.sleep(virt / eff - (now - t0))
             if now - last > 1:
                 self.measured = virt / max(now - t0, 1e-9)
                 t0, c0, last = now, cyc, now
