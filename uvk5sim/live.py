@@ -298,7 +298,8 @@ class Live:
         return H
 
 
-def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=False, eeprom=None):
+def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=False, eeprom=None,
+          serial_port=None, uart_tcp=None):
     live = Live(None, speed, fw_name)
     live.fw = fw
     live.eeprom = eeprom
@@ -316,6 +317,9 @@ def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=Fa
     except OSError as e:
         print(f"Port {port} nicht verfügbar: {e}")
         return
+    if serial_port or uart_tcp:
+        from .bridge import Bridge
+        Bridge(lambda: live.r.uart if live.r else None, serial_port, uart_tcp)
     url = f"http://localhost:{port}"
     print(f"live view: {url}  (Strg+C beendet)")
     if open_browser:

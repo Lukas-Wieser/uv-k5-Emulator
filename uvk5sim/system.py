@@ -7,6 +7,7 @@ from .display import Spi, St7565
 from .bk4819 import Bk4819
 from .adc import SarAdc
 from .keypad import Keypad
+from .uart import Dma, Uart
 
 
 class Radio:
@@ -29,10 +30,15 @@ class Radio:
         self.keypad = Keypad(self.gpioa, self.gpioc)
         self.adc = SarAdc()
         m.add(self.adc)
+        self.dma = Dma()
+        self.uart = Uart(m, self.dma)
+        m.add(self.dma)
+        m.add(self.uart)
 
     def run_cycles(self, n, slice_=1000):
         end = self.m.cycles + n
         while self.m.cycles < end:
+            self.uart.tick()
             self.m.step(slice_)
 
     def run_ms(self, ms):

@@ -25,3 +25,13 @@ Display live, Tasten per Maus/PC-Tastatur, RSSI-Regler, 5-Ton-Knopf. Audio-Einga
 GitHub Actions baut `uv-k5-sim-windows.zip` (Artefakt des Workflows `build-exe`, bei Tags `v*` als Release-Datei). Entpacken, `start.bat` starten: Die Live-Ansicht öffnet sich im Browser; **Firmware laden** nimmt das Roh-Image und das gepackte, flashbare `.bin` aus `build.py`. EEPROM laden/speichern und Neustart sind ebenfalls in der Oberfläche.
 
 `start.bat` startet nur das mitgelieferte, portable Python (`python/`). Ein mit PyInstaller eingefrorenes Unicorn stürzt unter Windows ab (in CI reproduziert), daher keine exe. Fehler landen in `uv-k5-sim-error.log` bzw. `uv-k5-sim-crash.log` neben der bat.
+
+## UART / CHIRP
+
+Der Emulator modelliert UART1 (Programmierkabel, 38400 8N1) samt DMA-Ring der Firmware. Mit der Pager-Firmware laufen Identifikation, EEPROM lesen und schreiben (CHIRP-Klonprotokoll) über den Emulator; `tests/test_uart.py` prüft das (8 KB lesen = EEPROM-Inhalt, 8 Byte schreiben).
+
+- **TCP:** `start.bat --uart-tcp 5039` stellt den UART auf `tcp://127.0.0.1:5039` bereit.
+- **COM-Port (für CHIRP, Windows):** mit [com0com](https://sourceforge.net/projects/com0com/) ein Paar anlegen (z. B. COM11 <-> COM12), `start.bat --serial COM11` starten, in CHIRP COM12 wählen. (`pyserial` ist im Paket enthalten.)
+- Unter Linux: `socat -d -d pty,raw,echo=0 pty,raw,echo=0` liefert ein Paar; ein Ende an `--serial`, das andere in CHIRP.
+
+Die Brücke liefert Bytes mit der echten Baudrate in den Ring; die Firmware sieht einen normalen UART-Strom. Nach dem Laden einer anderen Firmware bleibt die Brücke bestehen. Der EEPROM-Inhalt lässt sich danach wie gewohnt über die Oberfläche speichern.

@@ -18,6 +18,8 @@ def main():
     ap.add_argument("--serve", type=int, nargs="?", const=8080, help="live view in the browser (port, default 8080)")
     ap.add_argument("--speed", type=float, default=1.0, help="live view speed factor (1 = real time)")
     ap.add_argument("--no-browser", action="store_true", help="live view: do not open the browser")
+    ap.add_argument("--serial", help="live view: connect the UART to this COM port (e.g. COM11 of a com0com pair, for CHIRP)")
+    ap.add_argument("--uart-tcp", type=int, help="live view: offer the UART on tcp://127.0.0.1:PORT")
     ap.add_argument("--shot", default="screen.png", help="PNG output of the display")
     args = ap.parse_args()
     from .firmware import load_firmware
@@ -26,7 +28,8 @@ def main():
     if args.serve or not args.firmware:        # double-click / no arguments: live view
         from .live import serve
         serve(None, args.serve or 8080, args.speed, fw=fw, fw_name=os.path.basename(args.firmware or ""),
-              open_browser=not args.no_browser, eeprom=ee)
+              open_browser=not args.no_browser, eeprom=ee,
+              serial_port=args.serial, uart_tcp=args.uart_tcp)
         return
     from .system import Radio
     r = Radio(fw, ee)
