@@ -20,6 +20,8 @@ class Bridge:
         self.n_tx = 0           # bytes from the radio to the outside
         self.ports = []
         self.bl_logged = False
+        self.t0 = time.monotonic()
+        self.t_host = 0.0       # time of the last byte from the host (for the reply latency in the log)
         threading.Thread(target=self._pump, daemon=True).start()
         if serial_port:
             try:
@@ -49,19 +51,22 @@ class Bridge:
                 with self.lock:
                     sinks = list(self.sinks)
                 self.n_tx += len(data)
-                if getattr(u, "version", None) is not None:      # bootloader: one line instead of one per announcement
+                bl = getattr(u, "version", None) is not None
+                for s in sinks:
+                    try:
+                        s.write(bytes(data))
+                    except Exception:
+                        self._drop(s)
+                # log only after delivery: a slow console must never delay a reply
+                if bl:      # bootloader: one line instead of one per announcement
                     if self.verbose and not self.bl_logged:
                         self.log("UART: bootloader mode, announcing (further announcements not logged)")
                         self.bl_logged = True
                 else:
                     self.bl_logged = False
                     if self.verbose:
-                        self.log(f"UART radio -> host: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
-                for s in sinks:
-                    try:
-                        s.write(bytes(data))
-                    except Exception:
-                        self._drop(s)
+                        lat = time.monotonic() - self.t_host
+                        self.log(f"{self._ts()} UART radio -> host: {len(data)} bytes, {lat * 1000:.0f} ms after last host byte  {bytes(data[:12]).hex(' ')}")
             time.sleep(0.003)
 
     def _drop(self, s):
@@ -73,12 +78,16 @@ class Bridge:
     def _feed(self, data):
         u = self.get_uart()
         self.n_rx += len(data)
-        if self.verbose:
-            self.log(f"UART host -> radio: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
+        self.t_host = time.monotonic()
         if u is not None:
             u.host_seen = True
-            u.last_host = time.monotonic()
+            u.last_host = self.t_host
             u.rx.extend(data)
+        if self.verbose:
+            self.log(f"{self._ts()} UART host -> radio: {len(data)} bytes  {bytes(data[:12]).hex(' ')}")
+
+    def _ts(self):
+        return f"[{time.monotonic() - self.t0:8.3f}]"
 
     def _open_serial(self, name):
         import serial   # pyserial
