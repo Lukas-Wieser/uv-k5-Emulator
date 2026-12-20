@@ -270,7 +270,6 @@ class Live:
             self.store.save_eeprom(self.eeprom)
         self.r = None
         self.error = ""
-        self.fw_name = "Bootloader-Modus (wartet auf Flash-Tool)"
 
         def done(image):
             self.cmds.put((lambda: self._flashed(image), threading.Event(), {}))
@@ -334,12 +333,12 @@ class Live:
         with self.lock:
             r = self.r
             if r is None:
-                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": self.fw_name if self.bl else "", "error": self.error, "uart": self.uart_status(),
+                return {"on": False, "px": "0" * 8192, "cycles": 0, "speed": 0, "fw": "Bootloader-Modus (wartet auf Flash-Tool)" if self.bl else "", "error": self.error, "uart": self.uart_status(),
                         "bl": self.bl is not None}
             rows = r.lcd.pixels()
             return {"on": r.lcd.on, "px": "".join("".join(map(str, row)) for row in rows),
                     "cycles": r.m.cycles, "speed": self.measured, "fw": self.fw_name,
-                    "error": self.error, "uart": self.uart_status()}
+                    "error": self.error, "uart": self.uart_status(), "bl": False}
 
     def handler(self):
         live = self
@@ -393,6 +392,8 @@ class Live:
                     elif u.path == "/reset":
                         if live.fw:
                             live.call(live.boot)
+                        else:
+                            live.call(lambda: setattr(live, "bl", None))   # leave bootloader mode without firmware
                     else:
                         with live.lock:
                             r = live.r
