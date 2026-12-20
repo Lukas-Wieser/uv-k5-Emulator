@@ -1,4 +1,4 @@
-name: build-exe
+name: package
 on:
   push:
     branches: [main]
@@ -10,7 +10,7 @@ permissions:
   contents: write   # needed by the release step
 
 jobs:
-  exe:
+  package:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +24,7 @@ jobs:
           New-Item -ItemType Directory -Force $app\python | Out-Null
           Invoke-WebRequest https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip -OutFile embed.zip
           Expand-Archive embed.zip $app\python
-          pip install --target "$app\python\Lib\site-packages" unicorn pillow
+          pip install --target "$app\python\Lib\site-packages" unicorn pillow pyserial
           Copy-Item -Recurse uvk5sim "$app\python\Lib\site-packages\uvk5sim"
           Get-ChildItem "$app\python\Lib\site-packages" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
           Set-Content "$app\python\python312._pth" "python312.zip`n.`nLib\site-packages`nimport site"
@@ -35,6 +35,9 @@ jobs:
         shell: pwsh
         run: |
           ./tests/smoke_live.ps1 -Cmd "dist\uv-k5-sim\start.bat" -CmdArgs "--no-browser"
+      - name: UART test (CHIRP clone protocol)
+        shell: pwsh
+        run: dist\uv-k5-sim\python\python.exe tests\test_uart.py tests\fw\pager-main.bin
       - name: Stop leftover processes
         if: always()
         shell: pwsh
