@@ -17,7 +17,10 @@ class Bridge:
         self.running = True
         threading.Thread(target=self._pump, daemon=True).start()
         if serial_port:
-            self._open_serial(serial_port)
+            try:
+                self._open_serial(serial_port)
+            except Exception as e:      # port missing (no com0com pair yet): keep running without it
+                self.log(f"COM port {serial_port} not available: {e}")
         if tcp_port:
             self._listen(tcp_port)
 
