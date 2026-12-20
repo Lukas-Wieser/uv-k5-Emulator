@@ -22,7 +22,16 @@ def _plausible(img: bytes) -> bool:
     return 0x20000000 < sp <= 0x20004000 and rv & 1 and rv < 0x10000
 
 
+def _is_v3(img: bytes) -> bool:
+    """UV-K1 / UV-K5 V3 image (PY32F071): reset vector in the 0x08000000 flash."""
+    rv = int.from_bytes(img[4:8], "little") if len(img) >= 8 else 0
+    return 0x08000000 <= rv < 0x08020000
+
+
 def load_firmware(data: bytes) -> bytes:
+    if _is_v3(data):
+        raise ValueError("this firmware is for the UV-K1 / UV-K5 V3 (PY32F071 CPU); "
+                         "the emulator only supports UV-K5 V1/V2 hardware (DP32G030)")
     if _plausible(data):
         return data
     if len(data) > 0x2012:
