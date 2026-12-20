@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Assemble portable app (embeddable Python + launcher)
+      - name: Assemble portable app (embeddable Python + start.bat)
         shell: pwsh
         run: |
           $app = "dist\uv-k5-sim"
@@ -28,19 +28,17 @@ jobs:
           Copy-Item -Recurse uvk5sim "$app\python\Lib\site-packages\uvk5sim"
           Get-ChildItem "$app\python\Lib\site-packages" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
           Set-Content "$app\python\python312._pth" "python312.zip`n.`nLib\site-packages`nimport site"
-          pip install pyinstaller
-          pyinstaller --onefile --name uv-k5-sim launcher.py
-          Copy-Item dist\uv-k5-sim.exe "$app\uv-k5-sim.exe"
+          Copy-Item start.bat "$app\start.bat"
           Copy-Item README.md "$app\README.md"
           Compress-Archive -Path $app\* -DestinationPath uv-k5-sim-windows.zip
       - name: Smoke test (start, load firmware, run, check state)
         shell: pwsh
         run: |
-          ./tests/smoke_live.ps1 -Cmd "dist\uv-k5-sim\uv-k5-sim.exe" -CmdArgs "--no-browser"
+          ./tests/smoke_live.ps1 -Cmd "dist\uv-k5-sim\start.bat" -CmdArgs "--no-browser"
       - name: Stop leftover processes
         if: always()
         shell: pwsh
-        run: Get-Process python, uv-k5-sim -ErrorAction SilentlyContinue | Stop-Process -Force
+        run: Get-Process python -ErrorAction SilentlyContinue | Stop-Process -Force
       - uses: actions/upload-artifact@v4
         with:
           name: uv-k5-sim-windows
