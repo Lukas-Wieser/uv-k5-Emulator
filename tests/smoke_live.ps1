@@ -17,6 +17,6 @@ try {
 Write-Host "process exited: $($p.HasExited) code: $(if ($p.HasExited) { $p.ExitCode })"
 Write-Host "--- stdout"; Get-Content out.log -ErrorAction SilentlyContinue
 Write-Host "--- stderr"; Get-Content err.log -ErrorAction SilentlyContinue
-Write-Host "--- crash log"; Get-Content uv-k5-sim-crash.log -ErrorAction SilentlyContinue
+Write-Host "--- crash log"; Get-Content uv-k5-emulator-crash.log -ErrorAction SilentlyContinue
 if (-not $p.HasExited) { taskkill /PID $p.Id /T /F | Out-Null }
 if (-not $ok) { throw "emulator did not run" }

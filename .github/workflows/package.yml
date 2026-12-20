@@ -49,7 +49,7 @@ jobs:
       - name: Assemble portable app (embeddable Python + start.bat)
         shell: pwsh
         run: |
-          $app = "dist\uv-k5-sim"
+          $app = "dist\uv-k5-emulator"
           New-Item -ItemType Directory -Force $app\python | Out-Null
           Invoke-WebRequest https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip -OutFile embed.zip
           Expand-Archive embed.zip $app\python
@@ -59,25 +59,25 @@ jobs:
           Set-Content "$app\python\python312._pth" "python312.zip`n.`nLib\site-packages`nimport site"
           Copy-Item start.bat "$app\start.bat"
           Copy-Item README.md "$app\README.md"
-          Compress-Archive -Path $app\* -DestinationPath uv-k5-sim-windows.zip
+          Compress-Archive -Path $app\* -DestinationPath uv-k5-emulator-windows.zip
       - name: Smoke test (start, load firmware, run, check state)
         shell: pwsh
         run: |
-          ./tests/smoke_live.ps1 -Cmd "dist\uv-k5-sim\start.bat" -CmdArgs "--no-browser"
+          ./tests/smoke_live.ps1 -Cmd "dist\uv-k5-emulator\start.bat" -CmdArgs "--no-browser"
       - name: UART test (CHIRP clone protocol)
         shell: pwsh
-        run: dist\uv-k5-sim\python\python.exe tests\test_uart.py tests\fw\pager-main.bin
+        run: dist\uv-k5-emulator\python\python.exe tests\test_uart.py tests\fw\pager-main.bin
       - name: Bootloader test
         shell: pwsh
-        run: dist\uv-k5-sim\python\python.exe tests\test_bootloader.py tests\fw\pager-main.bin
+        run: dist\uv-k5-emulator\python\python.exe tests\test_bootloader.py tests\fw\pager-main.bin
       - name: Stop leftover processes
         if: always()
         shell: pwsh
         run: Get-Process python -ErrorAction SilentlyContinue | Stop-Process -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: uv-k5-sim-windows
-          path: uv-k5-sim-windows.zip
+          name: uv-k5-emulator-windows
+          path: uv-k5-emulator-windows.zip
       - name: Release (creates the tag, if it does not exist yet)
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
         uses: softprops/action-gh-release@v2
@@ -85,4 +85,4 @@ jobs:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          files: uv-k5-sim-windows.zip
+          files: uv-k5-emulator-windows.zip

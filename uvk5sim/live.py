@@ -162,7 +162,13 @@ tick();
 class Store:
     """Remembers the last firmware and EEPROM between runs (files next to the start script)."""
     def __init__(self, folder=None):
-        self.dir = folder or os.environ.get("UVK5_DATA") or "uv-k5-sim-data"
+        self.dir = folder or os.environ.get("UVK5_DATA") or "uv-k5-emulator-data"
+        if not folder and not os.environ.get("UVK5_DATA") and not os.path.isdir(self.dir) \
+                and os.path.isdir("uv-k5-sim-data"):
+            try:        # data folder of the time before the rename (uv-k5-sim)
+                os.rename("uv-k5-sim-data", self.dir)
+            except OSError:
+                self.dir = "uv-k5-sim-data"
 
     def _w(self, name, data):
         try:
@@ -318,7 +324,7 @@ class Live:
                 self.error = traceback.format_exc()
                 print(self.error)
                 try:
-                    with open("uv-k5-sim-error.log", "a") as f:
+                    with open("uv-k5-emulator-error.log", "a") as f:
                         f.write(self.error + "\n")
                 except OSError:
                     pass

@@ -1,4 +1,4 @@
-# uv-k5-sim
+# uv-k5-Emulator
 
 Emulator für das Quansheng UV-K5 (DP32G030, Cortex-M0, BK4819, ST7565): führt ein fertiges Firmware-`.bin` auf dem PC aus, liefert Display-Screenshots als PNG.
 
@@ -24,9 +24,9 @@ Lautsprecher: "Ton an" spielt den Audio-Ausgang im Browser (Ausgabegerät wählb
 `python -m uvk5sim fw.bin --script s.txt --outdir shots/` mit `wait`, `key`, `keys`, `down/up`, `rssi`, `zvei`, `shot` (siehe `uvk5sim/script.py`). EEPROM-Images: `uvk5sim/eeprom_image.py`.
 
 ## Windows-Paket
-GitHub Actions baut `uv-k5-sim-windows.zip` (Artefakt des Workflows `package`, bei Tags `v*` als Release-Datei). Entpacken, `start.bat` starten: Die Live-Ansicht öffnet sich im Browser; **Firmware laden** nimmt das Roh-Image und das gepackte, flashbare `.bin` aus `build.py`. EEPROM laden/speichern und Neustart sind ebenfalls in der Oberfläche.
+GitHub Actions baut `uv-k5-emulator-windows.zip` (Artefakt des Workflows `package`, bei Tags `v*` als Release-Datei). Entpacken, `start.bat` starten: Die Live-Ansicht öffnet sich im Browser; **Firmware laden** nimmt das Roh-Image und das gepackte, flashbare `.bin` aus `build.py`. EEPROM laden/speichern und Neustart sind ebenfalls in der Oberfläche.
 
-`start.bat` startet nur das mitgelieferte, portable Python (`python/`). Ein mit PyInstaller eingefrorenes Unicorn stürzt unter Windows ab (in CI reproduziert), daher keine exe. Fehler landen in `uv-k5-sim-error.log` bzw. `uv-k5-sim-crash.log` neben der bat.
+`start.bat` startet nur das mitgelieferte, portable Python (`python/`). Ein mit PyInstaller eingefrorenes Unicorn stürzt unter Windows ab (in CI reproduziert), daher keine exe. Fehler landen in `uv-k5-emulator-error.log` bzw. `uv-k5-emulator-crash.log` neben der bat.
 
 ## UART / CHIRP
 
@@ -42,7 +42,7 @@ Die Brücke liefert Bytes mit der echten Baudrate in den Ring; die Firmware sieh
 
 ## Zuletzt geladener Stand
 
-Die Live-Ansicht merkt sich die zuletzt geladene Firmware und den EEPROM-Inhalt in `uv-k5-sim-data/` (neben `start.bat`, bzw. im Arbeitsverzeichnis; anderer Ort über `UVK5_DATA`). Beim Start ohne Firmware-Argument wird damit weitergemacht. EEPROM-Änderungen der Firmware (und über CHIRP) werden automatisch gesichert. Zum Zurücksetzen den Ordner löschen.
+Die Live-Ansicht merkt sich die zuletzt geladene Firmware und den EEPROM-Inhalt in `uv-k5-emulator-data/` (neben `start.bat`, bzw. im Arbeitsverzeichnis; anderer Ort über `UVK5_DATA`). Beim Start ohne Firmware-Argument wird damit weitergemacht. EEPROM-Änderungen der Firmware (und über CHIRP) werden automatisch gesichert. Zum Zurücksetzen den Ordner löschen.
 
 ## Bootloader-Modus
 
