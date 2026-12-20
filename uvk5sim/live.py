@@ -1,4 +1,5 @@
 """Live view: emulator thread + tiny HTTP server (stdlib only). Open http://localhost:8080"""
+import collections
 import json
 import os
 import queue
@@ -54,6 +55,10 @@ fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 RSSI <input id=rssi type=range min=-130 max=-40 value=-120 style="width:200px"> <span id=rv>Rauschen</span><br><br>
 5-Ton <input id=code value=12345 size=6> <input id=dbm value=-60 size=4> dBm <button id=zsend style="width:80px">senden</button>
 </fieldset>
+<fieldset><legend>Lautsprecher (Audio-Ausgang)</legend>
+<label><input type=checkbox id=spk> Ton an</label> <select id=outdev style="width:200px"><option value="">Standard-Ausgang</option></select><br><br>
+Lautstärke <input id=vol type=range min=0 max=100 value=60 style="width:160px"> <span id=spkinfo>-</span>
+</fieldset>
 <fieldset><legend>Audio-Eingang (5-Ton-Decoder im Browser)</legend>
 <select id=dev style="width:260px"><option value="">(Eingang wählen)</option></select>
 <button id=ast style="width:80px">Start</button><br><br>
@@ -88,7 +93,23 @@ async function listDevices(){
  try{const t=await navigator.mediaDevices.getUserMedia({audio:true});t.getTracks().forEach(x=>x.stop());}catch(e){det.textContent='Mikrofon-Zugriff verweigert';}
  const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind=='audioinput');
  dev.innerHTML='';for(const d of ds){const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||d.deviceId;dev.append(o);}
+ const os=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind=='audiooutput'&&d.deviceId!='default');
+ for(const d of os){const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||d.deviceId;outdev.append(o);}
 }
+// speaker: the emulator reports the AF output every 10 ms ([Hz, level] or 0), played with a small delay
+let sctx=null,osc=null,sg=null,sEnd=0;
+async function spkSink(){if(sctx&&sctx.setSinkId)try{await sctx.setSinkId(outdev.value||'');}catch(e){}}
+spk.onchange=async()=>{if(spk.checked){sctx=new AudioContext();osc=sctx.createOscillator();sg=sctx.createGain();sg.gain.value=0;
+ osc.connect(sg);sg.connect(sctx.destination);osc.start();sEnd=0;await spkSink();}
+ else if(sctx){await sctx.close();sctx=osc=sg=null;spkinfo.textContent='-';}};
+outdev.onchange=spkSink;
+function spkFeed(aud){if(!sctx)return;const now=sctx.currentTime;
+ if(!aud||!aud.length){if(sEnd<now){sg.gain.setTargetAtTime(0,now,0.003);spkinfo.textContent='-';}return;}
+ if(sEnd<now+0.05||sEnd>now+0.4)sEnd=now+0.12;   // start, underrun or backlog: re-anchor the jitter buffer
+ const v=vol.value/100*0.5;
+ for(const a of aud){if(a){osc.frequency.setValueAtTime(a[0],sEnd);sg.gain.setTargetAtTime(a[1]*v,sEnd,0.003);}
+  else sg.gain.setTargetAtTime(0,sEnd,0.003);sEnd+=0.01;}
+ const l=aud[aud.length-1];spkinfo.textContent=l?l[0]+' Hz':'-';}
 if(navigator.mediaDevices)listDevices();
 function goertzel(buf,f,fs){const w=2*Math.PI*f/fs,c=2*Math.cos(w);let s1=0,s2=0;
  for(let i=0;i<buf.length;i++){const s=buf[i]+c*s1-s2;s2=s1;s1=s;}
@@ -132,7 +153,7 @@ const ctx=lcd.getContext('2d');const img=ctx.createImageData(128,64);
 async function tick(){try{const s=await (await fetch('/state')).json();
  const on=s.on,px=s.px,d=img.data;
  for(let i=0;i<8192;i++){const v=on&&px[i]=='1';d[i*4]=v?10:155;d[i*4+1]=v?20:190;d[i*4+2]=v?40:70;d[i*4+3]=255;}
- ctx.putImageData(img,0,0);if(s.error){fwname.className='err';fwname.textContent='Emulator-Fehler:\n'+s.error;}else{if(s.bl){fwname.className='err';fwname.textContent='BOOTLOADER-MODUS: antwortet nicht auf CHIRP. "Neustart" startet die Firmware wieder.';}else{fwname.className='';fwname.textContent=s.fw||'keine Firmware';}}info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2)+(s.uart?'  |  '+s.uart:'');}catch(e){}
+ ctx.putImageData(img,0,0);spkFeed(s.aud);if(s.error){fwname.className='err';fwname.textContent='Emulator-Fehler:\n'+s.error;}else{if(s.bl){fwname.className='err';fwname.textContent='BOOTLOADER-MODUS: antwortet nicht auf CHIRP. "Neustart" startet die Firmware wieder.';}else{fwname.className='';fwname.textContent=s.fw||'keine Firmware';}}info.textContent='t='+(s.cycles/48e6).toFixed(2)+' s  speed x'+s.speed.toFixed(2)+(s.uart?'  |  '+s.uart:'');}catch(e){}
  setTimeout(tick,66);}
 tick();
 </script>"""
@@ -230,6 +251,7 @@ class Live:
         elif self.r is not None:
             self.eeprom = bytes(self.r.eeprom.mem)
         self._set_radio(Radio(self.fw, self.eeprom))
+        self.r.audio_log = collections.deque(maxlen=50)
         self.bl = None
         self.error = ""
         if self.fw is not None:
@@ -357,7 +379,16 @@ class Live:
             rows = r.lcd.pixels()
             return {"on": r.lcd.on, "px": "".join("".join(map(str, row)) for row in rows),
                     "cycles": r.m.cycles, "speed": self.measured, "fw": self.fw_name,
-                    "error": self.error, "uart": self.uart_status(), "bl": False}
+                    "error": self.error, "uart": self.uart_status(), "bl": False, "aud": self._audio()}
+
+    def _audio(self):
+        """Speaker output since the last poll, one entry per 10 ms: [Hz, level] or 0 (silent)."""
+        q = self.r.audio_log if self.r is not None else None
+        out = []
+        while q:
+            a = q.popleft()
+            out.append([a[0], round(a[1], 3)] if a else 0)
+        return out
 
     def handler(self):
         live = self

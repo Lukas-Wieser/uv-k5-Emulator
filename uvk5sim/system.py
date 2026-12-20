@@ -27,6 +27,8 @@ class Radio:
         self.lcd = St7565(self.gpiob)
         m.add(Spi(0x400B8000, self.lcd.spi_byte))
         self.bk4819 = Bk4819(self.gpioc)
+        self.audio_log = None   # set to a deque to record the speaker output every 10 ms (live view)
+        self.audio_next = 0
         self.keypad = Keypad(self.gpioa, self.gpioc)
         self.adc = SarAdc()
         m.add(self.adc)
@@ -35,11 +37,16 @@ class Radio:
         m.add(self.dma)
         m.add(self.uart)
 
+    AUDIO_STEP = 480_000    # speaker output is sampled every 10 ms (the firmware's audio tick)
+
     def run_cycles(self, n, slice_=1000):
         end = self.m.cycles + n
         while self.m.cycles < end:
             self.uart.tick()
             self.m.step(slice_)
+            if self.audio_log is not None and self.m.cycles >= self.audio_next:
+                self.audio_next = self.m.cycles + self.AUDIO_STEP
+                self.audio_log.append(self.audio_out())
 
     def run_ms(self, ms):
         self.run_cycles(ms * 48_000)
@@ -54,6 +61,15 @@ class Radio:
         self.run_ms(gap_ms)
 
     ZVEI_INDEX = {**{str(d): d - 1 for d in range(1, 10)}, "0": 9, "R": 10, "r": 10}
+    # ZVEI-1 tone frequencies by BK4819 index (1..9, 0, R)
+    ZVEI_HZ = [1060, 1160, 1270, 1400, 1530, 1670, 1830, 2000, 2200, 2400, 2600]
+    AUDIO_AMP_PIN = 4       # GPIOC4: speaker amplifier enable
+
+    def audio_out(self):
+        """Speaker output: (frequency Hz, level 0..1) or None while the amplifier is off or silent."""
+        if not self.gpioc.level(self.AUDIO_AMP_PIN):
+            return None
+        return self.bk4819.audio_out()
 
     def send_zvei(self, digits, dbm=-70, freq=None, tone_ms=70, tail_ms=700):
         """Play a 5-tone sequence as the BK4819 would decode it. A digit equal to its
@@ -68,10 +84,12 @@ class Radio:
         for ch in digits:
             sent = "R" if ch == prev else ch
             rf.emit_5tone(self.ZVEI_INDEX[sent])
+            rf.rx_tone_hz = self.ZVEI_HZ[self.ZVEI_INDEX[sent]]
             self.run_ms(tone_ms // 2)
             rf.emit_5tone(self.ZVEI_INDEX[sent])   # the chip reports a long tone repeatedly
             self.run_ms(tone_ms - tone_ms // 2)
             prev = sent
+        rf.rx_tone_hz = 0
         if freq is not None:
             rf.signals.pop(freq, None)
         else:

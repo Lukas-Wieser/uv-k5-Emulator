@@ -22,6 +22,7 @@ class Bk4819:
         self.rssi_override = None # dBm, wins over `signals` when set
         self.flags = 0            # REG_02 interrupt flags
         self.tone_code = 0        # REG_0B[11:8]
+        self.rx_tone_hz = 0       # audio tone of the simulated received signal (5-tone), 0 = none
         self.read_hooks[0x67] = self._rssi_reg
         self.read_hooks[0x02] = lambda: self.flags
         self.read_hooks[0x0C] = lambda: 1 if self.flags else 0
@@ -44,6 +45,27 @@ class Bk4819:
 
     def _rssi_reg(self):
         return max(0, min(0x1FF, int((self.rssi_dbm() + 160) * 2)))
+
+    AF_FM, AF_BEEP = 1, 3
+
+    def audio_out(self):
+        """What the chip puts on its AF output: (frequency in Hz, linear level 0..1) or None.
+
+        Tone generator: REG_47 AF = BEEP, REG_70 tone 1 enabled, frequency in REG_71
+        (f * 10.32444), level from the tone 1 gain (firmware: 96 = full pager volume).
+        Receiver: REG_47 AF = FM while a simulated 5-tone signal is on air, level from the
+        AF Rx gain 2 in REG_48[9:4] (0.5 dB per step, firmware: 58 = full volume)."""
+        af = self.regs.get(0x47, 0) >> 8 & 0xF
+        if af == self.AF_BEEP:
+            r70 = self.regs.get(0x70, 0)
+            if not r70 >> 15 & 1:
+                return None
+            f = self.regs.get(0x71, 0) / 10.32444
+            return (round(f), min(1.0, (r70 >> 8 & 0x7F) / 96)) if 20 < f < 20000 else None
+        if af == self.AF_FM and self.rx_tone_hz:
+            g = self.regs.get(0x48, 0) >> 4 & 0x3F
+            return self.rx_tone_hz, min(1.0, 10 ** ((g - 58) * 0.5 / 20))
+        return None
 
     def emit_5tone(self, index):
         """Report a decoded SelCall symbol (BK4819 index 0..10, see zvei.c)."""
