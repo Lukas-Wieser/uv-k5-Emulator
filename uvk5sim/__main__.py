@@ -20,16 +20,17 @@ def main():
     ap.add_argument("--no-browser", action="store_true", help="live view: do not open the browser")
     ap.add_argument("--serial", help="live view: connect the UART to this COM port (e.g. COM11 of a com0com pair, for CHIRP)")
     ap.add_argument("--uart-tcp", type=int, help="live view: offer the UART on tcp://127.0.0.1:PORT")
+    ap.add_argument("--bootloader", action="store_true", help="live view: start in bootloader mode (flash with k5 flash / build.py)")
     ap.add_argument("--shot", default="screen.png", help="PNG output of the display")
     args = ap.parse_args()
     from .firmware import load_firmware
     ee = open(args.eeprom, "rb").read() if args.eeprom else None
     fw = load_firmware(open(args.firmware, "rb").read()) if args.firmware else None
-    if args.serve or not args.firmware:        # double-click / no arguments: live view
+    if args.serve or args.bootloader or not args.firmware:        # double-click / no arguments: live view
         from .live import serve
         serve(None, args.serve or 8080, args.speed, fw=fw, fw_name=os.path.basename(args.firmware or ""),
               open_browser=not args.no_browser, eeprom=ee,
-              serial_port=args.serial, uart_tcp=args.uart_tcp)
+              serial_port=args.serial, uart_tcp=args.uart_tcp, bootloader=args.bootloader)
         return
     from .system import Radio
     r = Radio(fw, ee)

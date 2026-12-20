@@ -40,3 +40,7 @@ Die Brücke liefert Bytes mit der echten Baudrate in den Ring; die Firmware sieh
 ## Zuletzt geladener Stand
 
 Die Live-Ansicht merkt sich die zuletzt geladene Firmware und den EEPROM-Inhalt in `uv-k5-sim-data/` (neben `start.bat`, bzw. im Arbeitsverzeichnis; anderer Ort über `UVK5_DATA`). Beim Start ohne Firmware-Argument wird damit weitergemacht. EEPROM-Änderungen der Firmware (und über CHIRP) werden automatisch gesichert. Zum Zurücksetzen den Ordner löschen.
+
+## Bootloader-Modus
+
+Wie beim Gerät (Einschalten mit PTT) meldet sich der Emulator als Bootloader und nimmt eine Firmware über das Flash-Protokoll an (`k5 flash`, `build.py` o. Ä. über COM-Port bzw. TCP-Brücke). Aktivieren mit dem Button **Bootloader** oder `start.bat --bootloader`. Nach dem letzten Block startet die neue Firmware sofort (am Gerät wäre ein Neustart nötig); der EEPROM-Inhalt bleibt erhalten. Verwendet wird das rohe `.bin` (nicht `.packed.bin`), wie bei der echten Hardware. Der Bootloader ist ein Software-Modell des Protokolls, kein Originalcode.
