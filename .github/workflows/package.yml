@@ -1,4 +1,4 @@
-name: build-exe
+name: package
 on:
   push:
     branches: [main]
@@ -10,7 +10,7 @@ permissions:
   contents: write   # needed by the release step
 
 jobs:
-  exe:
+  package:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
