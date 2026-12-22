@@ -546,7 +546,7 @@ def serve(radio=None, port=8080, speed=1.0, fw=None, fw_name="", open_browser=Fa
     print(f"live view: {url}  (Ctrl+C or 'Quit emulator' stops it)")
     if open_browser:
         import webbrowser
-        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+        threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
