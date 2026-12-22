@@ -6,7 +6,8 @@
     keys 1234           # tap each digit
     down F / up F       # hold / release
     rssi -80            # fixed RSSI in dBm (off = noise floor)
-    zvei 12345 [dBm]    # play a 5-tone sequence
+    zvei 12345 [dBm] [function]    # 5-tone sequence, P = pause; function: feuer, probe,
+                        # zivilalarm, warnung, entwarnung (double tone after it)
     shot out/home.png
 """
 import os
@@ -32,7 +33,7 @@ def run_script(radio, text, outdir=".", log=print):
         elif cmd == "rssi":
             radio.bk4819.rssi_override = None if a[0] == "off" else int(a[0])
         elif cmd == "zvei":
-            radio.send_zvei(a[0], dbm=int(a[1]) if len(a) > 1 else -70)
+            radio.send_zvei(a[0], dbm=int(a[1]) if len(a) > 1 else -70, function=a[2] if len(a) > 2 else None)
         elif cmd == "shot":
             path = os.path.join(outdir, a[0])
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)

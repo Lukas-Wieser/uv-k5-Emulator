@@ -55,7 +55,8 @@ fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 <div id=side>
 <fieldset><legend data-t=rx></legend>
 RSSI <input id=rssi type=range min=-130 max=-40 value=-120 style="width:200px"> <span id=rv data-t=noise></span><br><br>
-<span data-t=fivetone></span> <input id=code value=12345 size=6> <input id=dbm value=-60 size=4> dBm <button id=zsend style="width:80px" data-t=send></button>
+<span data-t=fivetone></span> <input id=code value=12345 size=14 pattern="[0-9RrPp]+" title="0-9, R, P = pause"> <input id=dbm value=-60 size=4> dBm <button id=zsend style="width:80px" data-t=send></button><br><br>
+<span data-t=zfn></span> <select id=zfn><option value="" data-t=fnnone></option><option value=feuer data-t=fnfire></option><option value=probe data-t=fntest></option><option value=zivilalarm data-t=fnalarm></option><option value=warnung data-t=fnwarn></option><option value=entwarnung data-t=fnclear></option></select>
 </fieldset>
 <fieldset><legend data-t=spk></legend>
 <label><input type=checkbox id=spk> <span data-t=spkon></span></label> <select id=outdev style="width:200px"><option value="" data-t=defout></option></select><br><br>
@@ -72,6 +73,7 @@ RSSI <input id=rssi type=range min=-130 max=-40 value=-120 style="width:200px"> 
 const I18N={
 en:{fwload:'Load firmware …',eeload:'Load EEPROM …',eesave:'Save EEPROM',restart:'Restart',clrfw:'Clear firmware',clrmem:'Clear EEPROM',quit:'Quit emulator',
  keys:'Keys (PC keyboard too: Enter=MENU, Esc=EXIT, Space=PTT)',rx:'Receive',noise:'noise',fivetone:'5-tone',send:'send',
+ zfn:'Double tone after it',fnnone:'none',fnfire:'Fire alarm',fntest:'Test alarm',fnalarm:'Civil protection: alarm',fnwarn:'Civil protection: warning',fnclear:'Civil protection: all clear',
  spk:'Speaker (audio output)',spkon:'Sound on',defout:'Default output',volume:'Volume',
  ain:'Audio input (5-tone decoder in the browser)',pickin:'(choose input)',start:'Start',stop:'Stop',play:'Play',level:'Level',detected:'Detected:',
  nomic:'Microphone access denied',nofw:'no firmware',emuerr:'Emulator error:\n',
@@ -80,6 +82,7 @@ en:{fwload:'Load firmware …',eeload:'Load EEPROM …',eesave:'Save EEPROM',res
  qquit:'Quit the emulator? The EEPROM is saved.',bye:'Emulator stopped. You can close this tab.',err:'Error'},
 de:{fwload:'Firmware laden …',eeload:'EEPROM laden …',eesave:'EEPROM speichern',restart:'Neustart',clrfw:'Firmware löschen',clrmem:'Speicher löschen',quit:'Emulator beenden',
  keys:'Tasten (auch PC-Tastatur: Enter=MENU, Esc=EXIT, Leertaste=PTT)',rx:'Empfang',noise:'Rauschen',fivetone:'5-Ton',send:'senden',
+ zfn:'Doppelton danach',fnnone:'keiner',fnfire:'Feueralarm',fntest:'Probealarm',fnalarm:'Zivilschutzalarm',fnwarn:'Zivilschutzwarnung',fnclear:'Zivilschutzentwarnung',
  spk:'Lautsprecher (Audio-Ausgang)',spkon:'Ton an',defout:'Standard-Ausgang',volume:'Lautstärke',
  ain:'Audio-Eingang (5-Ton-Decoder im Browser)',pickin:'(Eingang wählen)',start:'Start',stop:'Stopp',play:'Abspielen',level:'Pegel',detected:'Erkannt:',
  nomic:'Mikrofon-Zugriff verweigert',nofw:'keine Firmware',emuerr:'Emulator-Fehler:\n',
@@ -107,7 +110,8 @@ addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;const k=map[e
 addEventListener('keyup',e=>{const k=map[e.key];if(!k||!held.has(k))return;held.delete(k);send('/key?name='+k+'&down=0');});
 rssi.oninput=()=>{rv.textContent=rssi.value+' dBm';send('/rssi?v='+rssi.value);};
 rv.onclick=()=>{rv.textContent=T('noise');send('/rssi?v=off');};
-zsend.onclick=()=>send('/zvei?code='+encodeURIComponent(code.value)+'&dbm='+dbm.value);
+code.oninput=()=>{code.value=code.value.toUpperCase().replace(/[^0-9RP]/g,'');};
+zsend.onclick=()=>send('/zvei?code='+encodeURIComponent(code.value)+'&dbm='+dbm.value+'&fn='+zfn.value);
 
 // ---- Audio input: ZVEI-1 tone decoder (Goertzel), feeds the emulated BK4819 ----
 const FREQ=[1060,1160,1270,1400,1530,1670,1830,2000,2200,2400,2600];
@@ -121,19 +125,21 @@ async function listDevices(){
  for(const d of os){const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||d.deviceId;outdev.append(o);}
 }
 // speaker: the emulator reports the AF output every 10 ms ([Hz, level] or 0), played with a small delay
-let sctx=null,osc=null,sg=null,sEnd=0;
+let sctx=null,osc=null,osc2=null,sg=null,sg2=null,sEnd=0;
 async function spkSink(){if(sctx&&sctx.setSinkId)try{await sctx.setSinkId(outdev.value||'');}catch(e){}}
 spk.onchange=async()=>{if(spk.checked){sctx=new AudioContext();osc=sctx.createOscillator();sg=sctx.createGain();sg.gain.value=0;
- osc.connect(sg);sg.connect(sctx.destination);osc.start();sEnd=0;await spkSink();}
- else if(sctx){await sctx.close();sctx=osc=sg=null;spkinfo.textContent='-';}};
+ osc.connect(sg);sg.connect(sctx.destination);osc.start();
+ osc2=sctx.createOscillator();sg2=sctx.createGain();sg2.gain.value=0;osc2.connect(sg2);sg2.connect(sctx.destination);osc2.start();sEnd=0;await spkSink();}
+ else if(sctx){await sctx.close();sctx=osc=osc2=sg=sg2=null;spkinfo.textContent='-';}};
 outdev.onchange=spkSink;
 function spkFeed(aud){if(!sctx)return;const now=sctx.currentTime;
- if(!aud||!aud.length){if(sEnd<now){sg.gain.setTargetAtTime(0,now,0.003);spkinfo.textContent='-';}return;}
+ if(!aud||!aud.length){if(sEnd<now){sg.gain.setTargetAtTime(0,now,0.003);sg2.gain.setTargetAtTime(0,now,0.003);spkinfo.textContent='-';}return;}
  if(sEnd<now+0.05||sEnd>now+0.4)sEnd=now+0.12;   // start, underrun or backlog: re-anchor the jitter buffer
  const v=vol.value/100*0.5;
- for(const a of aud){if(a){osc.frequency.setValueAtTime(a[0],sEnd);sg.gain.setTargetAtTime(a[1]*v,sEnd,0.003);}
-  else sg.gain.setTargetAtTime(0,sEnd,0.003);sEnd+=0.01;}
- const l=aud[aud.length-1];spkinfo.textContent=l?l[0]+' Hz':'-';}
+ for(const a of aud){if(a){const f=[].concat(a[0]),g=a[1]*v/f.length;osc.frequency.setValueAtTime(f[0],sEnd);sg.gain.setTargetAtTime(g,sEnd,0.003);
+  if(f[1])osc2.frequency.setValueAtTime(f[1],sEnd);sg2.gain.setTargetAtTime(f[1]?g:0,sEnd,0.003);}
+  else{sg.gain.setTargetAtTime(0,sEnd,0.003);sg2.gain.setTargetAtTime(0,sEnd,0.003);}sEnd+=0.01;}
+ const l=aud[aud.length-1];spkinfo.textContent=l?[].concat(l[0]).join(' + ')+' Hz':'-';}
 if(navigator.mediaDevices)listDevices();
 function goertzel(buf,f,fs){const w=2*Math.PI*f/fs,c=2*Math.cos(w);let s1=0,s2=0;
  for(let i=0;i<buf.length;i++){const s=buf[i]+c*s1-s2;s2=s1;s1=s;}
@@ -244,6 +250,8 @@ class Live:
         self.measured = 0.0
         self.running = True
         self.pending_zvei = None
+        self.zvei = None        # running 5-tone transmission (Radio.zvei_steps)
+        self.zvei_left = 0      # milliseconds until its next change
         self.error = ""
         self.store = Store()
         self.bridge = None
@@ -376,14 +384,26 @@ class Live:
                 r = self.r
                 if r is not r0:
                     r0, t0, c0 = r, time.monotonic(), (r.m.cycles if r else 0)
+                    self.zvei = None
                 if r is None:
                     if self.bl:
                         self.bl.poll()
-                elif self.pending_zvei:
-                    z, self.pending_zvei = self.pending_zvei, None
-                    r.send_zvei(z[0], dbm=z[1], tail_ms=100)
                 else:
-                    r.run_ms(10)
+                    step = 10
+                    if self.pending_zvei:
+                        z, self.pending_zvei = self.pending_zvei, None
+                        if self.zvei:
+                            self.zvei.close()       # restores the RSSI setting
+                        self.zvei, self.zvei_left = r.zvei_steps(z[0], dbm=z[1], function=z[2], tail_ms=100), 0
+                    if self.zvei:
+                        if self.zvei_left <= 0:
+                            self.zvei_left = next(self.zvei, 0)
+                        if self.zvei_left > 0:
+                            step = min(10, self.zvei_left)
+                            self.zvei_left -= step
+                        else:
+                            self.zvei = None
+                    r.run_ms(step)
                     u = r.uart
                     if r.m.reset_requested or (u.reset_at and time.monotonic() >= u.reset_at and not u.rx):
                         self.boot()         # restart like the radio; EEPROM (e.g. a CHIRP upload) is kept
@@ -503,7 +523,12 @@ class Live:
                             elif u.path == "/tone":
                                 r.bk4819.emit_5tone(int(q["i"]))
                             elif u.path == "/zvei":
-                                live.pending_zvei = (q["code"], int(q.get("dbm", -60)))
+                                fn = q.get("fn") or None
+                                if set(q["code"].upper()) - set(r.ZVEI_INDEX) - {"P"}:
+                                    raise ValueError("5-tone: only 0-9, R and P allowed")
+                                if fn and fn not in r.ZVEI_FUNCTIONS:
+                                    raise ValueError("unknown ZVEI function")
+                                live.pending_zvei = (q["code"], int(q.get("dbm", -60)), fn)
                 except Exception as e:      # bad file etc.: report to the page
                     out = {"ok": False, "error": str(e)}
                 self._send(json.dumps(out))

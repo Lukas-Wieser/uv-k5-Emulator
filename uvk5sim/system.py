@@ -86,27 +86,68 @@ class Radio:
             return None
         return self.bk4819.audio_out()
 
-    def send_zvei(self, digits, dbm=-70, freq=None, tone_ms=70, tail_ms=700):
-        """Play a 5-tone sequence as the BK4819 would decode it. A digit equal to its
-        predecessor is sent as R (ZVEI rule), like the real generator does."""
+    ZVEI_PAUSE_MS = 600     # "P": pause between two sequences, as between the two IDs of a double call
+
+    # ZVEI double tones for siren control (Austrian assignment), sent after the 5-tone sequence
+    ZVEI_FUNCTIONS = {
+        "feuer": (675, 1240),           # Feueralarm
+        "probe": (675, 1860),           # Probealarm
+        "zivilalarm": (675, 825),       # Zivilschutzalarm
+        "warnung": (675, 2280),         # Zivilschutzwarnung
+        "entwarnung": (675, 1010),      # Zivilschutzentwarnung
+    }
+    ZVEI_DOUBLE_MS = 5000       # length of the double tone on air
+
+    def send_zvei(self, digits, dbm=-70, freq=None, function=None, tone_ms=70, tail_ms=700):
+        """Play a 5-tone sequence as the BK4819 would decode it, running the emulation meanwhile."""
+        for ms in self.zvei_steps(digits, dbm, freq, function, tone_ms, tail_ms):
+            self.run_ms(ms)
+
+    def zvei_steps(self, digits, dbm=-70, freq=None, function=None, tone_ms=70, tail_ms=700):
+        """Generator behind send_zvei: changes the received signal and yields how many milliseconds
+        to run until the next change. A digit equal to its predecessor is sent as R (ZVEI rule),
+        like the real generator does. P is a pause without tone (the carrier stays on); P several
+        times makes it longer. `function` adds a double tone from ZVEI_FUNCTIONS; it is only heard,
+        the chip's 5-tone decoder reports nothing for it."""
+        digits = digits.upper()
+        bad = set(digits) - set(self.ZVEI_INDEX) - {"P"}
+        if bad:
+            raise ValueError("5-tone: only 0-9, R and P allowed, not " + "".join(sorted(bad)))
+        if function and function not in self.ZVEI_FUNCTIONS:
+            raise ValueError("unknown ZVEI function " + function)
+        return self._zvei_steps(digits, dbm, freq, function, tone_ms, tail_ms)
+
+    def _zvei_steps(self, digits, dbm, freq, function, tone_ms, tail_ms):
         rf = self.bk4819
         old = rf.rssi_override
         if freq is not None:
             rf.signals[freq] = dbm
         else:
             rf.rssi_override = dbm
-        prev = None
-        for ch in digits:
-            sent = "R" if ch == prev else ch
-            rf.emit_5tone(self.ZVEI_INDEX[sent])
-            rf.rx_tone_hz = self.ZVEI_HZ[self.ZVEI_INDEX[sent]]
-            self.run_ms(tone_ms // 2)
-            rf.emit_5tone(self.ZVEI_INDEX[sent])   # the chip reports a long tone repeatedly
-            self.run_ms(tone_ms - tone_ms // 2)
-            prev = sent
-        rf.rx_tone_hz = 0
-        if freq is not None:
-            rf.signals.pop(freq, None)
-        else:
-            rf.rssi_override = old
-        self.run_ms(tail_ms)
+        try:
+            prev = None
+            for ch in digits:
+                if ch == "P":
+                    rf.rx_tone_hz = 0
+                    yield self.ZVEI_PAUSE_MS
+                    prev = None
+                    continue
+                sent = "R" if ch == prev else ch
+                rf.emit_5tone(self.ZVEI_INDEX[sent])
+                rf.rx_tone_hz = self.ZVEI_HZ[self.ZVEI_INDEX[sent]]
+                yield tone_ms // 2
+                rf.emit_5tone(self.ZVEI_INDEX[sent])   # the chip reports a long tone repeatedly
+                yield tone_ms - tone_ms // 2
+                prev = sent
+            rf.rx_tone_hz = 0
+            if function:
+                yield self.ZVEI_PAUSE_MS
+                rf.rx_tone_hz = self.ZVEI_FUNCTIONS[function]
+                yield self.ZVEI_DOUBLE_MS
+        finally:
+            rf.rx_tone_hz = 0
+            if freq is not None:
+                rf.signals.pop(freq, None)
+            else:
+                rf.rssi_override = old
+        yield tail_ms
