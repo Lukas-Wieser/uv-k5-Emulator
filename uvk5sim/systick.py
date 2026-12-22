@@ -32,9 +32,6 @@ class SysTick(Peripheral):
             self.m.cycles += 48 * (16 if self.streak >= 64 else 1)
             period = self.load + 1
             return self.load - ((self.now() - self.start) % period)
-        if off == 0xC:
-            self.m.delay_calib_read()     # patched delay loop (see Machine._check_delay)
-            return 0
         return None
 
     def write(self, off, size, val):
