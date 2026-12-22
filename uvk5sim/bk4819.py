@@ -22,7 +22,7 @@ class Bk4819:
         self.rssi_override = None # dBm, wins over `signals` when set
         self.flags = 0            # REG_02 interrupt flags
         self.tone_code = 0        # REG_0B[11:8]
-        self.rx_tone_hz = 0       # audio tone of the simulated received signal (5-tone), 0 = none
+        self.rx_tone_hz = 0       # tone of the received signal (Hz, or a pair for a double tone), 0 = none
         self.read_hooks[0x67] = self._rssi_reg
         self.read_hooks[0x02] = lambda: self.flags
         self.read_hooks[0x0C] = lambda: 1 if self.flags else 0
@@ -50,6 +50,7 @@ class Bk4819:
 
     def audio_out(self):
         """What the chip puts on its AF output: (frequency in Hz, linear level 0..1) or None.
+        A received double tone gives a pair of frequencies.
 
         Tone generator: REG_47 AF = BEEP, REG_70 tone 1 enabled, frequency in REG_71
         (f * 10.32444), level from the tone 1 gain (firmware: 96 = full pager volume).
