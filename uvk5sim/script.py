@@ -6,7 +6,7 @@
     keys 1234           # tap each digit
     down F / up F       # hold / release
     rssi -80            # fixed RSSI in dBm (off = noise floor)
-    zvei 12345 [dBm]    # play a 5-tone sequence
+    zvei 12345 [dBm]    # play a 5-tone sequence (P = pause: 12345P12345)
     shot out/home.png
 """
 import os

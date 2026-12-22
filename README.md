@@ -78,7 +78,7 @@ python -m uvk5sim firmware.bin --run-ms 3000 --shot screen.png   # headless scre
 | Toolbar | Load firmware or EEPROM, save EEPROM, restart, enter bootloader mode, clear firmware, clear EEPROM (all `0xFF`), quit the emulator (saves the EEPROM), switch the language |
 | Display | Live LCD. Below it: virtual time, speed and UART status |
 | Keys | Click the keys, or use the PC keyboard: digits, `Enter` = MENU, `Esc` = EXIT, arrow keys, `Space` = PTT |
-| Receive | RSSI slider (signal level in dBm), and sending a 5-tone sequence at a given level |
+| Receive | RSSI slider (signal level in dBm), and sending a 5-tone sequence at a given level (`P` = 600 ms pause, e.g. `30108P30108`) |
 | Speaker | Plays what the radio's speaker would play (amplifier on, GPIOC4). Output device and volume can be chosen |
 | Audio input | Decodes ZVEI-1 from a microphone, line-in, virtual cable or WAV file in the browser, and passes the tones and the level to the emulator |
 
@@ -128,7 +128,7 @@ key F long          # hold for 700 ms
 keys 1234           # tap several digits
 down PTT / up PTT   # hold / release
 rssi -80            # fixed signal level in dBm (off = noise floor)
-zvei 12345 -60      # receive a 5-tone sequence (level optional)
+zvei 12345 -60      # receive a 5-tone sequence (level optional, P = pause)
 shot home.png       # save the display as PNG
 ```
 

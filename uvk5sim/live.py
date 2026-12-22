@@ -55,7 +55,7 @@ fieldset{border:1px solid #555;margin:0 0 12px;padding:8px}
 <div id=side>
 <fieldset><legend data-t=rx></legend>
 RSSI <input id=rssi type=range min=-130 max=-40 value=-120 style="width:200px"> <span id=rv data-t=noise></span><br><br>
-<span data-t=fivetone></span> <input id=code value=12345 size=6> <input id=dbm value=-60 size=4> dBm <button id=zsend style="width:80px" data-t=send></button>
+<span data-t=fivetone></span> <input id=code value=12345 size=14 pattern="[0-9RrPp]+" title="0-9, R, P = pause"> <input id=dbm value=-60 size=4> dBm <button id=zsend style="width:80px" data-t=send></button>
 </fieldset>
 <fieldset><legend data-t=spk></legend>
 <label><input type=checkbox id=spk> <span data-t=spkon></span></label> <select id=outdev style="width:200px"><option value="" data-t=defout></option></select><br><br>
@@ -107,6 +107,7 @@ addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;const k=map[e
 addEventListener('keyup',e=>{const k=map[e.key];if(!k||!held.has(k))return;held.delete(k);send('/key?name='+k+'&down=0');});
 rssi.oninput=()=>{rv.textContent=rssi.value+' dBm';send('/rssi?v='+rssi.value);};
 rv.onclick=()=>{rv.textContent=T('noise');send('/rssi?v=off');};
+code.oninput=()=>{code.value=code.value.toUpperCase().replace(/[^0-9RP]/g,'');};
 zsend.onclick=()=>send('/zvei?code='+encodeURIComponent(code.value)+'&dbm='+dbm.value);
 
 // ---- Audio input: ZVEI-1 tone decoder (Goertzel), feeds the emulated BK4819 ----
@@ -503,6 +504,8 @@ class Live:
                             elif u.path == "/tone":
                                 r.bk4819.emit_5tone(int(q["i"]))
                             elif u.path == "/zvei":
+                                if set(q["code"].upper()) - set(r.ZVEI_INDEX) - {"P"}:
+                                    raise ValueError("5-tone: only 0-9, R and P allowed")
                                 live.pending_zvei = (q["code"], int(q.get("dbm", -60)))
                 except Exception as e:      # bad file etc.: report to the page
                     out = {"ok": False, "error": str(e)}

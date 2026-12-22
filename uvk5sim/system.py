@@ -86,9 +86,16 @@ class Radio:
             return None
         return self.bk4819.audio_out()
 
+    ZVEI_PAUSE_MS = 600     # "P": pause between two sequences, as between the two IDs of a double call
+
     def send_zvei(self, digits, dbm=-70, freq=None, tone_ms=70, tail_ms=700):
         """Play a 5-tone sequence as the BK4819 would decode it. A digit equal to its
-        predecessor is sent as R (ZVEI rule), like the real generator does."""
+        predecessor is sent as R (ZVEI rule), like the real generator does. P is a pause without
+        tone (the carrier stays on); P several times makes it longer."""
+        digits = digits.upper()
+        bad = set(digits) - set(self.ZVEI_INDEX) - {"P"}
+        if bad:
+            raise ValueError("5-tone: only 0-9, R and P allowed, not " + "".join(sorted(bad)))
         rf = self.bk4819
         old = rf.rssi_override
         if freq is not None:
@@ -97,6 +104,11 @@ class Radio:
             rf.rssi_override = dbm
         prev = None
         for ch in digits:
+            if ch == "P":
+                rf.rx_tone_hz = 0
+                self.run_ms(self.ZVEI_PAUSE_MS)
+                prev = None
+                continue
             sent = "R" if ch == prev else ch
             rf.emit_5tone(self.ZVEI_INDEX[sent])
             rf.rx_tone_hz = self.ZVEI_HZ[self.ZVEI_INDEX[sent]]
